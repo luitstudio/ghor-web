@@ -1,0 +1,93 @@
+'use client';
+
+import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { AppDialog, appButton, appError, appInput, appLabel, cx } from '@/components/app/ui';
+import { friendlyError } from '@/lib/errors';
+
+const CONFIRM_WORD = 'DELETE';
+
+// Typed confirmation, not a one-tap "Are you sure?" — this is irreversible and takes the
+// user's listings and every conversation (both sides) with it. See apps/api's
+// AuthService.deleteAccount() for exactly what's removed.
+export function DeleteAccountDialog({
+  open,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [typed, setTyped] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleConfirm() {
+    setError(null);
+    setPending(true);
+    try {
+      await onConfirm();
+    } catch (e: unknown) {
+      setError(friendlyError(e, 'We couldn’t delete your account. Nothing was removed — please try again.'));
+      setPending(false);
+    }
+  }
+
+  function handleClose() {
+    setTyped('');
+    setError(null);
+    onClose();
+  }
+
+  return (
+    <AppDialog
+      open={open}
+      onClose={handleClose}
+      dismissible={!pending}
+      title="Delete your account?"
+      description="This can’t be undone. It permanently deletes:"
+      footer={
+        <>
+          <button type="button" onClick={handleClose} disabled={pending} className={appButton('outline')}>
+            Keep my account
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={typed.trim() !== CONFIRM_WORD || pending}
+            className={appButton('destructive')}
+          >
+            {pending ? 'Deleting…' : 'Delete permanently'}
+          </button>
+        </>
+      }
+    >
+      <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-app-ink marker:text-app-muted">
+        <li>your profile and sign-in</li>
+        <li>all your listings and their photos</li>
+        <li>all your conversations and messages</li>
+        <li>your reviews, reports and notifications</li>
+      </ul>
+
+      {error && (
+        <p role="alert" className={cx(appError, 'mt-4 flex items-start gap-2 rounded-lg bg-[#FEF3F2] px-3 py-2.5')}>
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> {error}
+        </p>
+      )}
+
+      <label htmlFor="confirm-delete" className={cx(appLabel, 'mt-5')}>
+        Type {CONFIRM_WORD} to confirm
+      </label>
+      <input
+        id="confirm-delete"
+        data-autofocus
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        autoComplete="off"
+        autoCapitalize="characters"
+        className={cx(appInput, 'mt-1.5')}
+      />
+    </AppDialog>
+  );
+}

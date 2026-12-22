@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# Production and temporary build artifacts
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vercel and local deployment metadata
+.vercel/
+
+# Google Apps Script local metadata
+.clasp.json
+.clasprc.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Accidental typo file
+.gitnignore
+
+# Local design-review sample photos (apps/api/prisma/dev-sample) — never committed or deployed
+public/dev-sample/

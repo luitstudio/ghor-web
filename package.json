@@ -1,0 +1,11 @@
+{
+  "name": "ghor",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix apps/web run dev -- -p 3100",
+    "api": "npm --prefix apps/api run start:dev"
+  },
+  "workspaces": [
+    "apps/*"
+  ]
+}

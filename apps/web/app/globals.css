@@ -1,0 +1,244 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --background: #fbf8f3;
+  --foreground: #0f172a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  /* Figtree everywhere (lib/fonts.ts); Noto Sans Bengali picks up Assamese/Bengali text. */
+  font-family: var(--font-figtree), var(--font-noto-bengali), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+  letter-spacing: -0.01em;
+}
+
+/* Redesign 2026-09-26 — product UI primitives shared across pages. */
+@layer components {
+  /* Press feedback for every tappable card/button: a quick scale, no shadow change. */
+  .press {
+    @apply transition-transform duration-150 ease-out active:scale-[0.98];
+  }
+  /* Skeleton shimmer: a moving highlight over surface-sunken, not a spinner. */
+  .skeleton {
+    @apply relative overflow-hidden bg-surface-sunken rounded-xl;
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    animation: ghor-shimmer 1.4s ease-in-out infinite;
+  }
+  /* Frosted chip laid over photography (price / count overlays). */
+  .glass-chip {
+    @apply bg-white/85 backdrop-blur-sm text-ink;
+  }
+  /* Redesign v2: the one surface treatment for product panels — white on cream with a
+     hairline, a modest radius, no floating shadow. Depth comes from imagery and type. */
+  .surface {
+    @apply rounded-2xl bg-white ring-1 ring-inset ring-navy/[0.07];
+  }
+  /* Horizontal rails: scroll with no visible scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes ghor-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+  }
+  .press {
+    @apply active:scale-100;
+  }
+}
+
+::selection {
+  background: rgba(37, 99, 235, 0.16);
+  color: #0f172a;
+}
+
+/* `clip`, not `hidden`: hidden on both html and body turns body into its own scroll
+   container, which silently breaks every position: sticky bar on phones. */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* Legal pages (app/(legal)) — plain long-form text; no typography plugin installed. */
+.legal-prose h1 { @apply text-3xl font-bold text-ink mb-2; }
+.legal-prose h2 { @apply text-xl font-semibold text-ink mt-10 mb-3; }
+.legal-prose p { @apply text-ink leading-7 mb-4; }
+.legal-prose ul { @apply list-disc pl-6 mb-4 space-y-2 text-ink leading-7; }
+.legal-prose a { @apply text-primary underline; }
+.legal-prose .meta { @apply text-sm text-muted mb-8; }
+
+/* Map rent pins (features/listings/components/ListingsMap.tsx) — DESIGN.md map-pin /
+   map-pin-active. Plain CSS because Leaflet divIcon HTML lives outside React. */
+/* Consumer pass: white rent pills (Airbnb-style), ink when active. --dx/--dy spread pins
+   that share one approximate locality point, purely for display. */
+.ghor-pin {
+  position: absolute;
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px)));
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 9999px;
+  background: #fff;
+  color: #222;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 7px 10px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.18);
+  transition: transform 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.ghor-pin:hover {
+  transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.06);
+}
+.ghor-pin--active {
+  background: #222;
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ghor-pin { transition: none; }
+}
+.leaflet-container .leaflet-control-zoom {
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+/* Mobile bottom tab bar (components/TopNav.tsx) reserves space so fixed bars never cover
+   content; pages with their own fixed action bar hide the tab bar instead. */
+.pb-tabbar {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .pb-tabbar {
+    padding-bottom: 0;
+  }
+}
+
+@keyframes ghor-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ghor-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes ghor-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ghor-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Visible, consistent keyboard focus everywhere (mouse clicks don't trigger it). */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
+
+
+/* Marketplace app shell scope (web UI phase 1, 2026-12-22). */
+.ghor-app {
+  font-family: var(--font-figtree), var(--font-noto-bengali), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #ffffff;
+  color: #222222;
+}
+/* Legacy screens rendered inside the marketplace shell (chats, my listings, listing
+   detail…) use the older muted text colour, which falls just under 4.5:1 on the shell's
+   #F5F6F8 background. Inside the shell only, use the kit's muted colour instead. */
+.ghor-app .text-muted {
+  color: #717171;
+}
+.ghor-app .text-navy,
+.ghor-app .text-ink {
+  color: #222222;
+}
+.ghor-app h1,
+.ghor-app h2,
+.ghor-app h3,
+.ghor-app h4 {
+  letter-spacing: -0.01em;
+}
+/* Thin, unobtrusive scrollbars for the independently scrolling desktop columns. */
+.app-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d5d9de transparent;
+}
+
+/* Leaflet's stylesheet sets Helvetica on the map (rent pins, preview cards, attribution).
+   Higher specificity than leaflet.css, which loads later with the map chunk. */
+body .leaflet-container {
+  font-family: inherit;
+}
+/* Phones pinch to zoom; the +/- buttons would only crowd the small map. */
+@media (max-width: 767px) {
+  .leaflet-container .leaflet-control-zoom { display: none; }
+}

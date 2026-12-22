@@ -1,0 +1,109 @@
+# GHOR monorepo — root .gitignore (hardened 2026-12-21, superset of the 2026-09 version).
+# Nested .gitignore files in apps/admin and apps/mobile still apply.
+
+# --- Dependencies (npm workspaces hoist most of this to the root) ---
+node_modules/
+.pnp.*
+
+# --- Environment files: never commit real values; only *.example templates ---
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+!.env.local.example
+!**/.env.local.example
+
+# --- Credentials and signing material ---
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+id_rsa*
+id_ed25519*
+*service-account*.json
+credentials*.json
+google-services.json
+GoogleService-Info.plist
+.npmrc
+
+# --- Local OTP sinks / dev-only capture folders (SMS_TEST_SINK_DIR) ---
+sms-sink/
+**/sms-sink/
+.sms-sink/
+
+# --- Browser profiles, QA captures and audit artifacts (keep outside the repo) ---
+.loopwise-qa/
+.playwright-mcp/
+.playwright/
+**/chrome-profile*/
+**/user-data-dir/
+test-results/
+playwright-report/
+blob-report/
+*.har
+ghor-audits/
+
+# --- Expo (apps/mobile) ---
+.expo/
+.expo-audit-export/
+**/.expo-audit-export/
+web-build/
+expo-env.d.ts
+.kotlin/
+*.orig.*
+.metro-health-check*
+/apps/mobile/ios
+/apps/mobile/android
+
+# --- Next.js (apps/web, apps/admin) ---
+.next/
+out/
+.vercel/
+
+# --- Astro caches (the Astro landing was retired and archived 2026-12-22) ---
+.astro/
+.shipstudio/
+
+# --- Build outputs, caches, coverage ---
+dist/
+build/
+coverage/
+.turbo/
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# --- Google Apps Script local metadata (apps/web) ---
+.clasp.json
+.clasprc.json
+
+# --- Supabase CLI local state (historical) ---
+supabase/.temp/
+supabase/.branches/
+
+# --- Logs ---
+logs/
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+pnpm-debug.log*
+
+# --- Local tool settings (shared .claude/settings.json stays tracked) ---
+.claude/settings.local.json
+**/.claude/settings.local.json
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+
+# Accidental typo file carried over from ghor-web
+.gitnignore
