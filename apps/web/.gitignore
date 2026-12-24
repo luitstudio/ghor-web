@@ -41,5 +41,6 @@ Thumbs.db
 # Accidental typo file
 .gitnignore
 
-# Local design-review sample photos (apps/api/prisma/dev-sample) — never committed or deployed
+# Local design-review sample photos (apps/api/prisma/dev-sample) — never committed. Only the
+# protected SAMPLE_PREVIEW deployment has them, downloaded at build (scripts/fetch-sample-photos.mjs)
 public/dev-sample/

@@ -1,8 +1,13 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  outputFileTracingRoot: process.cwd(),
+  // On Vercel, npm workspaces hoist dependencies to the monorepo root, so tracing must start
+  // there for the server functions to include them.
+  outputFileTracingRoot: process.env.VERCEL ? path.join(process.cwd(), "../..") : process.cwd(),
+  // lib/samplePreview.ts reads the fictional listings from apps/api/prisma/dev-sample.
+  experimental: { externalDir: true },
   // Dev-only badge: in every corner it covers a real control of the app shell (the rail's
   // account button, the phone tab bar, the preview actions). Build/runtime error overlays
   // still appear in development; production never shows the badge.

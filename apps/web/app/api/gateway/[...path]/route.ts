@@ -7,6 +7,7 @@
 // "httpOnly cookie, not localStorage" decision.
 import { NextResponse, type NextRequest } from 'next/server';
 import { cookies } from 'next/headers';
+import { samplePreviewEnabled, samplePreviewResponse } from '@/lib/samplePreview';
 import { fetchUpstream, refreshTokens, unavailableResponse } from '@/lib/session';
 
 const API_URL = process.env.API_URL;
@@ -25,6 +26,10 @@ function cookieOptions(maxAgeSeconds: number) {
 
 
 async function proxy(request: NextRequest, params: { path: string[] }) {
+  // Protected design-review deployment only: fictional listings, read-only, no apps/api.
+  if (samplePreviewEnabled()) {
+    return samplePreviewResponse(request.method, params.path, request.nextUrl.searchParams);
+  }
   if (!API_URL) {
     console.error('[bff] API_URL is not configured');
     return unavailableResponse(503);
