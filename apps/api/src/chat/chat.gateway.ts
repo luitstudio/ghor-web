@@ -28,6 +28,12 @@ interface SocketData {
   exp: number;
 }
 
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function userRoom(userId: string): string {
+  return `user:${userId}`;
+}
+
 function conversationRoom(conversationId: string): string {
   return `conversation:${conversationId}`;
 }
@@ -101,6 +107,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       (client.data as SocketData).exp = payload.exp;
       // Same liveness rule as JwtStrategy on the REST side: deleted/banned → no socket.
       await this.assertActive(client);
+      // The person's own room: tells their conversation list that a thread moved.
+      await client.join(userRoom(payload.sub));
     } catch {
       client.disconnect(true);
     }
@@ -139,7 +147,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('message:send')
   async handleSend(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { conversationId?: string; body?: string },
+    @MessageBody() body: { conversationId?: string; body?: string; id?: string },
   ) {
     const userId = await this.assertActive(client);
     const text = typeof body?.body === 'string' ? body.body.trim() : '';
@@ -152,17 +160,35 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
     }
 
-    const message = await this.chat.sendMessage(
+    if (body.id !== undefined && !(typeof body.id === 'string' && UUID_V4.test(body.id))) {
+      throw new WsException('id must be a UUID');
+    }
+
+    const sent = await this.chat.sendMessage(
       userId,
       body.conversationId,
       text,
+      body.id,
     );
+    this.announce(sent);
+    return sent.message;
+  }
+
+  announce({
+    message,
+    participants,
+    duplicate,
+  }: Awaited<ReturnType<ChatService['sendMessage']>>) {
+    if (duplicate) return;
     // Broadcast to everyone in the room, including the sender's other tabs/devices —
     // clients render optimistically but reconcile off this event, same convention
     // apps/mobile's chat send flow is documented to use (root CLAUDE.md §14.3).
     this.server
-      .to(conversationRoom(body.conversationId))
+      .to(conversationRoom(message.conversationId))
       .emit('message:new', message);
-    return message;
+    // Only the id: enough for a list to refresh through the authorised REST endpoint.
+    this.server
+      .to(participants.map(userRoom))
+      .emit('conversation:activity', { conversationId: message.conversationId });
   }
 }

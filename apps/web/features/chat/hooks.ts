@@ -28,6 +28,10 @@ export function useMessages(conversationId: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: !!conversationId,
+    // Always ask on opening: a cached thread may lack what arrived since, and this request
+    // is what marks it read. After a dropped connection the socket hook refetches.
+    refetchOnMount: 'always',
+    refetchOnReconnect: false,
   });
 }
 

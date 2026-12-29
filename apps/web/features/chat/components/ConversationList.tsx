@@ -1,111 +1,145 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { MessageCircle } from 'lucide-react';
+import { House, MessageCircle, Search, X } from 'lucide-react';
 import type { Conversation } from '../api';
-import { Avatar, cx, formatRent } from '@/components/ui';
+import { useConversations } from '../hooks';
+import { listTime } from '../time';
 import { EmptyState, ErrorState, SafeImage } from '@/components/app/states';
 import { ConversationListSkeleton } from '@/components/app/skeletons';
-import { appButton } from '@/components/app/ui';
+import { appButton, cx } from '@/components/app/ui';
 
-export function relativeTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (mins < 1) return 'now';
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+export function otherParty(c: Conversation, myId?: string) {
+  const isSeeker = c.seekerId === myId;
+  const person = isSeeker ? c.owner : c.seeker;
+  return { isSeeker, person, name: person.fullName ?? (isSeeker ? 'Owner' : 'Renter') };
 }
 
-// The conversation list, shared by /chats and the desktop sidebar of /chat/[id]
-// (redesign v2). Every row answers: who, about which home, what was said last, unread?
-export function ConversationList({
-  conversations,
-  isLoading,
-  error,
-  onRetry,
-  retrying = false,
-  myId,
-  activeId,
-}: {
-  conversations: Conversation[] | undefined;
-  isLoading: boolean;
-  /** The load error, when there is no data to show. */
-  error: unknown;
-  onRetry: () => void;
-  retrying?: boolean;
-  myId?: string;
-  activeId?: string;
-}) {
-  if (isLoading) return <ConversationListSkeleton />;
-  // Keep showing the last good list if a background refresh fails.
-  if (!conversations) {
-    return <ErrorState compact error={error} onRetry={onRetry} retrying={retrying} title="We couldn’t load your chats" exit={null} />;
-  }
-  if (!conversations.length) {
-    return (
-      <EmptyState
-        compact
-        icon={MessageCircle}
-        title="No conversations yet"
-        description="Find a place you like and tap “Chat with owner”. Owners are notified straight away."
-        action={<Link href="/" className={appButton('primary', 'sm')}>Browse homes</Link>}
-      />
-    );
-  }
+const activity = (c: Conversation) => c.lastMessage?.createdAt ?? c.createdAt;
+
+function matches(c: Conversation, words: string[], myId?: string) {
+  const text = [otherParty(c, myId).name, c.listing.title, c.listing.locality, c.lastMessage?.body].join(' ').toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+/** Heading, search and every conversation. Stays mounted beside an open thread on desktop. */
+export function ConversationList({ myId, activeId, isOwner }: { myId?: string; activeId?: string; isOwner: boolean }) {
+  const { data: conversations, isLoading, error, refetch, isFetching } = useConversations();
+  const [query, setQuery] = useState('');
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // Latest activity first; one with no messages counts from when it was opened.
+  const shown = (conversations?.filter((c) => matches(c, words, myId)) ?? []).sort((a, b) => activity(b).localeCompare(activity(a)));
+
   return (
-    <ul className="divide-y divide-navy/[0.06]">
-      {conversations.map((c) => (
-        <ConversationRow key={c.id} conversation={c} myId={myId} active={c.id === activeId} />
-      ))}
-    </ul>
+    <>
+      <div className="shrink-0 px-5 pb-3 pt-7 lg:px-6">
+        <h1 className="text-[28px] font-semibold leading-[1.2] !tracking-[-0.02em] text-app-ink">Messages</h1>
+        {!!conversations?.length && (
+          <div className="relative mt-5">
+            <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-app-muted" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+              placeholder="Search conversations"
+              aria-label="Search conversations by name, property or latest message"
+              autoComplete="off"
+              className="h-11 w-full rounded-full border border-transparent bg-app-subtle pl-11 pr-11 text-base text-app-ink outline-none transition-colors placeholder:text-app-muted hover:border-app-border focus:border-app-ink focus:bg-white sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-app-muted outline-none hover:text-app-ink focus-visible:ring-2 focus-visible:ring-app-ink">
+                <X size={17} aria-hidden />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:thin]">
+        {isLoading ? (
+          <ConversationListSkeleton />
+        ) : !conversations ? (
+          // A failed background refresh keeps the last good list instead.
+          <ErrorState compact error={error} onRetry={() => refetch()} retrying={isFetching} title="We couldn’t load your messages" exit={null} />
+        ) : !conversations.length ? (
+          <EmptyState
+            icon={MessageCircle}
+            title="No messages yet"
+            description={isOwner ? 'When a renter asks about one of your properties, the conversation starts here.' : 'Found a place you like? Choose “Chat with owner” on its page and the conversation appears here.'}
+            action={
+              <Link href={isOwner ? '/my-listings' : '/'} className={appButton('primary', 'lg')}>
+                {isOwner ? 'Go to My listings' : 'Explore properties'}
+              </Link>
+            }
+          />
+        ) : !shown.length ? (
+          <EmptyState
+            compact
+            title="No conversations found"
+            description={`Nothing matches “${query.trim()}”. Search looks at names, properties and the latest message.`}
+            action={<button type="button" onClick={() => setQuery('')} className={appButton('outline')}>Clear search</button>}
+          />
+        ) : (
+          <ul className="pb-4">
+            {shown.map((c) => (
+              <Row key={c.id} conversation={c} myId={myId} active={c.id === activeId} />
+            ))}
+          </ul>
+        )}
+        <p role="status" className="sr-only">
+          {words.length && conversations ? `${shown.length} ${shown.length === 1 ? 'conversation' : 'conversations'} found` : ''}
+        </p>
+      </div>
+    </>
   );
 }
 
-function ConversationRow({ conversation, myId, active }: { conversation: Conversation; myId?: string; active: boolean }) {
-  const isSeeker = conversation.seekerId === myId;
-  const other = isSeeker ? conversation.owner : conversation.seeker;
-  const cover = conversation.listing.images?.[0]?.cloudinaryUrl;
-  const unread = active ? 0 : conversation.unreadCount ?? 0;
-  const last = conversation.lastMessage;
-  const lastIsMine = last?.senderId === myId;
+function Row({ conversation: c, myId, active }: { conversation: Conversation; myId?: string; active: boolean }) {
+  const { name } = otherParty(c, myId);
+  const cover = c.listing.images?.[0]?.cloudinaryUrl;
+  // Being read right now.
+  const unread = active ? 0 : (c.unreadCount ?? 0);
+  const last = c.lastMessage;
+  const at = activity(c);
 
   return (
-    <li>
+    <li className="lg:px-3">
       <Link
-        href={`/chat/${conversation.id}`}
+        href={`/chat/${c.id}`}
         aria-current={active ? 'page' : undefined}
-        className={cx('relative flex items-center gap-4 px-4 py-4 transition-colors', active ? 'bg-primary-light/70' : 'hover:bg-cream')}
+        className={cx(
+          'flex items-center gap-4 px-5 py-3.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-ink lg:rounded-xl lg:px-3',
+          active ? 'bg-app-hover' : 'hover:bg-app-subtle',
+        )}
       >
-        {active && <span className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-primary" aria-hidden />}
-        <span className="relative shrink-0">
-          <Avatar name={other.fullName} size="lg" />
-          <span className="absolute -bottom-1 -right-1 block h-7 w-7 overflow-hidden rounded-lg bg-cream-deep ring-2 ring-white">
-            {cover && <SafeImage fallbackSize="sm" src={cover} alt="" fill sizes="28px" className="object-cover" />}
-          </span>
+        <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-app-hover text-app-muted">
+          {cover ? (
+            <SafeImage fallbackSize="sm" src={cover} alt="" fill sizes="64px" className={cx('object-cover', c.listing.availability === 'rented' && 'grayscale')} />
+          ) : (
+            <House size={24} strokeWidth={1.4} aria-hidden />
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-3">
-            <span className={cx('truncate text-[15px] text-ink', unread ? 'font-bold' : 'font-semibold')}>
-              {other.fullName ?? (isSeeker ? 'Owner' : 'Renter')}
-            </span>
-            <span className={cx('shrink-0 text-xs', unread ? 'font-bold text-primary' : 'text-muted')}>
-              {relativeTime(last?.createdAt ?? conversation.lastMessageAt ?? conversation.createdAt)}
-            </span>
+            <span className={cx('truncate text-base text-app-ink', unread ? 'font-bold' : 'font-semibold')}>{name}</span>
+            <time dateTime={at} className={cx('shrink-0 text-[13px]', unread ? 'font-semibold text-app-accent' : 'text-app-muted')}>
+              {listTime(at)}
+            </time>
           </span>
-          <span className="block truncate text-xs font-medium text-muted">
-            {conversation.listing.title} · {formatRent(conversation.listing.rent)}/mo
+          <span className="block truncate text-sm leading-5 text-app-muted">
+            {c.listing.availability === 'rented' && 'Rented · '}
+            {c.listing.title}
           </span>
-          <span className="mt-1 flex items-center justify-between gap-3">
-            <span className={cx('truncate text-sm', unread ? 'font-semibold text-ink' : 'text-muted')}>
-              {last ? `${lastIsMine ? 'You: ' : ''}${last.body}` : 'No messages yet — say hello'}
+          <span className="mt-0.5 flex items-center justify-between gap-3">
+            <span className={cx('truncate text-[15px] leading-6', unread ? 'font-semibold text-app-ink' : 'text-app-muted')}>
+              {last ? `${last.senderId === myId ? 'You: ' : ''}${last.body}` : 'No messages yet'}
             </span>
             {unread > 0 && (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-white">
-                {unread > 9 ? '9+' : unread}
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-app-accent px-1.5 text-xs font-semibold tabular-nums text-white">
+                {unread > 99 ? '99+' : unread}
+                <span className="sr-only"> unread</span>
               </span>
             )}
           </span>

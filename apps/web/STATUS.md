@@ -1,5 +1,14 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: Messages.** Conversation list, thread and composer refined on the existing Socket.io and HTTP setup.
+> - `/chats` and `/chat/[id]` now live in `app/(product)/(messages)/`; the URLs are the same. Its `layout.tsx` keeps the list and one live connection in place while threads open beside them.
+> - `features/chat/useOutbox.ts`: each message gets its id in the browser and every retry reuses it, so the API stores it once. Unconfirmed messages and drafts stay in `sessionStorage` per person and thread, and are never re-sent automatically.
+> - A new message is followed only when it's yours or you're at the end. Otherwise a "1 new message" button appears and the text stays put.
+> - Opening a thread, or receiving a message while it's visible, marks it and its notifications read, then refreshes every count.
+> - Suggested questions are for renters only, fill the box without sending, and are hidden when the home isn't available.
+> - Conversation search runs on the loaded list: names, property, locality and the latest message, not older ones.
+> - **Deploy `apps/api` first**: an older API rejects the message `id` and has no `/read` route.
+
 > **2026-12-29: My listings.** Rows with separators instead of cards, a filter per status, and the actions each status allows.
 > - `features/listings/ownerStatus.ts` names the statuses for owners: Published, In review, Needs changes, Draft, Rented. The filter is in the URL (`?status=in-review`). `StatusBadge` now says "Published" too (was "Live").
 > - Actions: submit, continue draft, edit and resubmit, mark as rented (with Undo), relist, view, delete. All use the existing endpoints; the API decides what is allowed.

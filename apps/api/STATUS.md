@@ -1,5 +1,12 @@
 # GHOR API — Build Status
 
+> **2026-12-29: Messaging.** No migration. Changes are additive for existing clients, except the redaction below.
+> - **Sending:** `POST /conversations/:id/messages` and the `message:send` event accept an optional UUID v4 `id`. Repeating it returns the stored message; an id used by someone else or in another thread gets 409. Messages sent over HTTP now reach open chats live.
+> - **Reading:** `POST /conversations/:id/read` (204). It and the first page of messages also mark that thread's `new_message` notifications read.
+> - **`conversation:activity`** `{ conversationId }` goes to both participants' own socket rooms, so a list can update without joining every thread.
+> - **Privacy:** `listing` in a conversation gains `availability` and `viewable`. When a home isn't public, the renter gets no title, rent, place or photos of it. Rented homes keep theirs. Owners always see their own.
+> - **Tests:** `chat.service.spec.ts`. The e2e suite was not run.
+
 > **2026-12-29: Owner notes on listings.** `GET /listings/mine`, and `GET /listings/:id` for its owner, add two read-only fields. No migration.
 > - `paused`: GHOR has hidden an approved listing. `feedback`: `{ message, at }` from the latest rejection or change request, for rejected listings.
 > - Both repeat what the owner was already notified of. Pause and hold reasons, reason codes, internal notes and reviewers are never included. Tests: `owner-notes.spec.ts`.

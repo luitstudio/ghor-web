@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatGateway } from './chat.gateway';
 import { CreateConversationDto } from './dto/create-conversation.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { ListMessagesDto } from './dto/list-messages.dto';
@@ -14,7 +15,10 @@ import type { AuthenticatedUser } from '../auth/jwt.strategy';
 @Controller('conversations')
 @UseGuards(JwtAuthGuard)
 export class ChatController {
-  constructor(private readonly chat: ChatService) {}
+  constructor(
+    private readonly chat: ChatService,
+    private readonly gateway: ChatGateway,
+  ) {}
 
   // Seeker-initiated only — an owner never "starts" a conversation on their own
   // listing, they only ever reply in one a seeker already opened.
@@ -37,12 +41,21 @@ export class ChatController {
     return this.chat.getMessages(user.userId, id, query);
   }
 
+  @Post(':id/read')
+  @HttpCode(204)
+  markRead(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.chat.markRead(user.userId, id);
+  }
+
   @Post(':id/messages')
-  sendMessage(
+  async sendMessage(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: SendMessageDto,
   ) {
-    return this.chat.sendMessage(user.userId, id, dto.body);
+    const sent = await this.chat.sendMessage(user.userId, id, dto.body, dto.id);
+    // Sent over HTTP because the sender's live connection is down; the other person's isn't.
+    this.gateway.announce(sent);
+    return sent.message;
   }
 }

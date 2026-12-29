@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -26,12 +27,45 @@ const CONVERSATION_INCLUDE = {
       rent: true,
       city: true,
       locality: true,
+      propertyType: true,
+      status: true,
+      pausedAt: true,
+      deletedAt: true,
       images: { orderBy: { position: 'asc' }, take: 1, select: { cloudinaryUrl: true } },
     },
   },
   seeker: { select: PARTY_SELECT },
   owner: { select: PARTY_SELECT },
 } satisfies Prisma.ConversationInclude;
+
+type ConversationRow = Prisma.ConversationGetPayload<{ include: typeof CONVERSATION_INCLUDE }>;
+
+// What each side may see of the home a thread is about. The thread outlives the listing's
+// public life, but the renter was only ever shown what was published:
+//   available    public now
+//   rented       marked rented; an edit would have sent it back to review, so its details
+//                are still the published ones
+//   unavailable  in review again, turned down, paused or deleted: its current details may
+//                never have been public (or were hidden for a reason), so the renter gets none
+// `viewable` = GET /listings/:id works for this caller. The raw status, and pause and
+// deletion dates, never leave the service.
+export function presentConversation<T extends ConversationRow>(row: T, userId: string) {
+  const { status, pausedAt, deletedAt, ...listing } = row.listing;
+  const isOwner = row.ownerId === userId;
+  const intact = !pausedAt && !deletedAt;
+  const availability =
+    intact && status === 'approved' ? 'available' : intact && status === 'rented' ? 'rented' : 'unavailable';
+  return {
+    ...row,
+    listing: {
+      ...(isOwner || availability !== 'unavailable'
+        ? listing
+        : { ...listing, title: 'Property no longer available', rent: 0, city: '', locality: '', images: [] }),
+      availability,
+      viewable: isOwner ? !deletedAt : availability === 'available',
+    },
+  };
+}
 
 @Injectable()
 export class ChatService {
@@ -62,7 +96,7 @@ export class ChatService {
     });
     // An existing thread stays reachable whatever the listing's status now (a seeker can
     // still talk to the owner after it's marked rented) ...
-    if (existing) return existing;
+    if (existing) return presentConversation(existing, seekerId);
 
     // ... but a NEW conversation needs a live listing (code review 2026-09-26): before,
     // anyone holding a draft/pending/rejected listing's id could open a thread — which
@@ -71,10 +105,11 @@ export class ChatService {
       throw new NotFoundException('Listing not found');
     }
 
-    return this.prisma.conversation.create({
+    const created = await this.prisma.conversation.create({
       data: { listingId, seekerId, ownerId: listing.ownerId },
       include: CONVERSATION_INCLUDE,
     });
+    return presentConversation(created, seekerId);
   }
 
   // ---------------------------------------------------------------------------
@@ -94,7 +129,7 @@ export class ChatService {
       },
     });
     return conversations.map(({ messages, _count, ...rest }) => ({
-      ...rest,
+      ...presentConversation(rest, userId),
       lastMessage: messages[0] ?? null,
       unreadCount: _count.messages,
     }));
@@ -112,12 +147,7 @@ export class ChatService {
     // Opening the thread (first page) marks the other side's messages as read — the
     // minimal read state behind the unread badges. Not read *receipts* (root CLAUDE.md §3
     // defers those); nothing is shown to the sender.
-    if (!query.cursor) {
-      await this.prisma.message.updateMany({
-        where: { conversationId, senderId: { not: userId }, readAt: null },
-        data: { readAt: new Date() },
-      });
-    }
+    if (!query.cursor) await this.setRead(userId, conversationId);
 
     const rows = await this.prisma.message.findMany({
       where: { conversationId },
@@ -131,6 +161,28 @@ export class ChatService {
     return { items, nextCursor: hasMore ? items[items.length - 1]!.id : null };
   }
 
+  // For a message that arrives while the thread is already open. Opening it is covered by
+  // getMessages().
+  async markRead(userId: string, conversationId: string): Promise<void> {
+    await this.assertParticipant(userId, conversationId);
+    await this.setRead(userId, conversationId);
+  }
+
+  // Reading a thread also reads the bell notifications about it, so the two counts agree.
+  private async setRead(userId: string, conversationId: string): Promise<void> {
+    const readAt = new Date();
+    await this.prisma.$transaction([
+      this.prisma.message.updateMany({
+        where: { conversationId, senderId: { not: userId }, readAt: null },
+        data: { readAt },
+      }),
+      this.prisma.notification.updateMany({
+        where: { userId, type: 'new_message', readAt: null, payload: { path: ['conversationId'], equals: conversationId } },
+        data: { readAt },
+      }),
+    ]);
+  }
+
   // ---------------------------------------------------------------------------
   // Send — persists the message, bumps lastMessageAt, and writes a Notification
   // for the recipient. Called from both the REST controller (fallback/initial
@@ -139,8 +191,13 @@ export class ChatService {
   // that persists the message," not a client-triggered notify.
   // ---------------------------------------------------------------------------
 
-  async sendMessage(userId: string, conversationId: string, body: string) {
+  // `id` makes a retry safe: a second send with the same id returns the stored message, and
+  // notifies nobody again. `duplicate` tells the gateway there is nothing new to announce.
+  async sendMessage(userId: string, conversationId: string, body: string, id?: string) {
     const conversation = await this.assertParticipant(userId, conversationId);
+    const participants = [conversation.seekerId, conversation.ownerId];
+    const stored = id ? await this.alreadySent(userId, conversationId, id) : null;
+    if (stored) return { message: stored, participants, duplicate: true };
     const recipientId =
       conversation.seekerId === userId ? conversation.ownerId : conversation.seekerId;
 
@@ -153,15 +210,27 @@ export class ChatService {
         select: { id: true },
       }));
 
-    const [message] = await this.prisma.$transaction([
-      this.prisma.message.create({
-        data: { conversationId, senderId: userId, body },
-      }),
-      this.prisma.conversation.update({
-        where: { id: conversationId },
-        data: { lastMessageAt: new Date() },
-      }),
-    ]);
+    let message;
+    try {
+      [message] = await this.prisma.$transaction([
+        this.prisma.message.create({
+          data: { ...(id ? { id } : {}), conversationId, senderId: userId, body },
+        }),
+        this.prisma.conversation.update({
+          where: { id: conversationId },
+          data: { lastMessageAt: new Date() },
+        }),
+      ]);
+    } catch (e) {
+      // Two attempts at once: the other one stored it first.
+      const raced =
+        id && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002'
+          ? await this.alreadySent(userId, conversationId, id)
+          : null;
+      if (!raced) throw e;
+      return { message: raced, participants, duplicate: true };
+    }
+    const messageId = message.id;
 
     // Fire-and-forget, same pattern as the listing-view event — must never block or
     // fail the send it's riding along on. This is the durable in-app record root
@@ -178,8 +247,8 @@ export class ChatService {
         select: { title: true },
       }),
     ])
-      .then(([sender, listing]) =>
-        this.prisma.notification.create({
+      .then(async ([sender, listing]) => {
+        const notification = await this.prisma.notification.create({
           data: {
             userId: recipientId,
             type: 'new_message',
@@ -190,8 +259,14 @@ export class ChatService {
               listingTitle: listing?.title ?? null,
             },
           },
-        }),
-      )
+        });
+        // Someone with the thread open can read the message before this row exists.
+        const { readAt } = await this.prisma.message.findUniqueOrThrow({
+          where: { id: messageId },
+          select: { readAt: true },
+        });
+        if (readAt) await this.prisma.notification.update({ where: { id: notification.id }, data: { readAt } });
+      })
       .catch(() => {});
 
     // Root CLAUDE.md §7.7: "reliable Expo push on every message... critical now that
@@ -213,6 +288,14 @@ export class ChatService {
       });
     }
 
+    return { message, participants, duplicate: false };
+  }
+
+  private async alreadySent(userId: string, conversationId: string, id: string) {
+    const message = await this.prisma.message.findUnique({ where: { id } });
+    if (message && (message.senderId !== userId || message.conversationId !== conversationId)) {
+      throw new ConflictException('This message could not be sent. Please write it again.');
+    }
     return message;
   }
 

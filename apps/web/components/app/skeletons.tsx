@@ -254,19 +254,16 @@ export function ProfileSkeleton() {
 
 // ---------------------------------------------------------------- Chats
 
-export function ConversationListSkeleton({ rows = 5 }: { rows?: number }) {
+export function ConversationListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <LoadingRegion label="Loading conversations">
       <ul>
         {Array.from({ length: rows }, (_, i) => (
-          <li key={i} className="flex items-center gap-4 px-4 py-4">
-            <Skeleton className="size-14 rounded-full" />
-            <div className="flex-1 space-y-2">
-              <div className="flex justify-between gap-3">
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-3 w-8" />
-              </div>
-              <Skeleton className="h-3 w-1/2" />
+          <li key={i} className="flex items-center gap-4 px-5 py-3.5 lg:px-6">
+            <Skeleton className="size-16 !rounded-xl" />
+            <div className="flex-1 space-y-2.5">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3.5 w-3/4" />
               <Skeleton className="h-3.5 w-2/3" />
             </div>
           </li>
@@ -276,64 +273,31 @@ export function ConversationListSkeleton({ rows = 5 }: { rows?: number }) {
   );
 }
 
-export function ChatsPageSkeleton() {
-  return (
-    <div className="mx-auto max-w-7xl px-4 pb-10 pt-8 sm:px-6 sm:pt-12 lg:px-8">
-      <PageHeaderSkeleton />
-      <div className="mt-8 grid grid-cols-1 overflow-hidden rounded-2xl bg-white ring-1 ring-inset ring-navy/[0.08] lg:h-[calc(100dvh-15rem-81px)] lg:min-h-[520px] lg:grid-cols-[380px_minmax(0,1fr)]">
-        <div className="lg:border-r lg:border-navy/[0.08]">
-          <ConversationListSkeleton />
-        </div>
-        <div className="hidden bg-cream lg:block" />
-      </div>
-    </div>
-  );
-}
-
-/** Message bubbles only — for the thread body while messages load. */
+/** Message bubbles only, for the thread body while messages load. */
 export function MessagesSkeleton() {
   return (
     <LoadingRegion label="Loading messages" className="space-y-3">
-      <Skeleton className="h-10 w-2/3 rounded-2xl" />
-      <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl" />
-      <Skeleton className="h-16 w-3/5 rounded-2xl" />
-      <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
+      <Skeleton className="h-11 w-2/3 !rounded-[20px]" />
+      <Skeleton className="ml-auto h-11 w-1/2 !rounded-[20px]" />
+      <Skeleton className="h-16 w-3/5 !rounded-[20px]" />
+      <Skeleton className="ml-auto h-11 w-2/5 !rounded-[20px]" />
     </LoadingRegion>
   );
 }
 
-/** Whole chat thread during navigation: same frame and heights as the thread page. */
+/** The thread pane during navigation. The conversation list beside it stays in place. */
 export function ChatThreadSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl lg:px-8 lg:pb-6 lg:pt-6">
-      <div className="grid h-[calc(100dvh-65px)] grid-cols-1 overflow-hidden bg-white md:h-[calc(100dvh-81px)] lg:h-[calc(100dvh-81px-3rem)] lg:grid-cols-[360px_minmax(0,1fr)] lg:rounded-2xl lg:ring-1 lg:ring-inset lg:ring-navy/[0.08]">
-        <div className="hidden border-r border-navy/[0.08] lg:block">
-          <div className="px-5 pb-3 pt-5">
-            <Skeleton className="h-8 w-24" />
-          </div>
-          <ConversationListSkeleton rows={6} />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-[72px] shrink-0 items-center gap-3 border-b border-app-border-soft px-5 lg:px-6">
+        <Skeleton className="size-10 !rounded-full" />
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3 w-20" />
         </div>
-        <div className="flex min-h-0 flex-col">
-          <div className="flex items-center gap-3 border-b border-navy/[0.08] px-3 py-3 sm:px-5">
-            <Skeleton className="size-11 rounded-full" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-          </div>
-          <div className="flex items-center gap-3 border-b border-navy/[0.08] px-4 py-3 sm:px-5">
-            <Skeleton className="h-12 w-16 rounded-lg" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col justify-end bg-[#FCFAF6] px-4 py-5 sm:px-6">
-            <div className="mx-auto w-full max-w-3xl">
-              <MessagesSkeleton />
-            </div>
-          </div>
-          <div className="border-t border-navy/[0.08] px-3 pb-3 pt-2.5 sm:px-5">
-            <Skeleton className="mx-auto h-14 max-w-3xl rounded-2xl" />
-          </div>
-        </div>
+      </div>
+      <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-end px-5 py-5 lg:px-6">
+        <MessagesSkeleton />
       </div>
     </div>
   );

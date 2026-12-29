@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 import { useSignedIn } from '@/features/auth/session';
 
-const notificationsKey = ['notifications'] as const;
+export const notificationsKey = ['notifications'] as const;
 
 // Same reasoning as useConversations: the bell's unread count must not go stale.
 export function useNotifications() {
