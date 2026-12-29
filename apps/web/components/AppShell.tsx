@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Compass,
+  Heart,
   LayoutList,
   LogIn,
   Menu,
@@ -215,6 +216,9 @@ function AccountMenu() {
                 Notifications <CountBadge n={unreadNotifications} className="ml-auto" />
                 {unreadNotifications > 0 && <span className="sr-only">, {unreadNotifications} unread</span>}
               </Link>
+              <Link role="menuitem" href="/saved" className={cx(MENU_ITEM, 'font-semibold')}>
+                Saved properties
+              </Link>
               {isOwner && (
                 <Link role="menuitem" href="/my-listings" className={cx(MENU_ITEM, 'font-semibold')}>
                   My listings
@@ -333,13 +337,13 @@ function MobileTabBar() {
         { ...guest.signIn, label: 'Log in', icon: LogIn, count: 0, prefetch: false },
       ]
     : [
+        // Five at most. The marketplace has no account menu on phones, so Saved is here for
+        // everyone; owners list a property from the top of My listings.
         { href: '/', label: 'Explore', icon: Compass, count: 0 },
+        { href: '/saved', label: 'Saved', icon: Heart, count: 0 },
         { href: '/chats', label: 'Messages', icon: MessageCircle, count: unreadChats },
         ...(isOwner
-          ? [
-              { href: '/listing/new', label: 'List', icon: Plus, count: 0 },
-              { href: '/my-listings', label: 'Listings', icon: LayoutList, count: 0 },
-            ]
+          ? [{ href: '/my-listings', label: 'Listings', icon: LayoutList, count: 0 }]
           : [{ href: '/notifications', label: 'Alerts', icon: Bell, count: unreadNotifications }]),
         { href: '/profile', label: 'Profile', icon: UserRound, count: 0 },
       ];

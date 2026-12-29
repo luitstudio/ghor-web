@@ -64,7 +64,7 @@ export function DeleteAccountDialog({
       }
     >
       <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-app-ink marker:text-app-muted">
-        <li>Your name, mobile number and notifications are erased, and you’re signed out everywhere.</li>
+        <li>Your name, mobile number, notifications and saved properties are erased, and you’re signed out everywhere.</li>
         <li>Your listings are taken down.</li>
         <li>Messages and reviews you wrote stay for the people involved, under “Deleted user”.</li>
         <li>Signing up again with this number starts a new account.</li>

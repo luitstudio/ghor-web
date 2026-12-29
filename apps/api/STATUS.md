@@ -1,5 +1,12 @@
 # GHOR API — Build Status
 
+> **2026-12-29: Saved properties.**
+> - **Schema:** `saved_listings`, keyed on (`user_id`, `listing_id`). Migration `20261229120000_saved_listings` is additive and **applied locally only**; production needs `prisma migrate deploy` before this API version.
+> - **Routes (signed-in, always the caller's own list):** `GET /saved-listings`, `GET /saved-listings/ids`, `POST` and `DELETE /saved-listings/:listingId` (both safe to repeat).
+> - **Visibility:** only public listings can be saved (404 otherwise). One that stops being public is returned as `listing: null`, with no reason.
+> - **Limit:** 200 per member (409 `SAVED_LIMIT_REACHED`). Account deletion clears the list.
+> - **Tests:** `saved-listings.service.spec.ts`. The e2e suite was not run.
+
 > **2026-12-29: Account type lock and `POST /auth/become-owner`.**
 > - **`POST /auth/become-owner`:** signed-in users only, no body, acts on the caller. Seeker → owner in place, with one `account.became_owner` audit row and a fresh token pair. Repeating it returns 200 with null tokens. 400 `ONBOARDING_INCOMPLETE` without a name; 403 `ACCOUNT_TYPE_LOCKED` for `role = admin`.
 > - **`PATCH /auth/onboarding`** sets the role only while the account has no name. Later calls still return 200 and save the name, but keep the role, so existing app retries work.

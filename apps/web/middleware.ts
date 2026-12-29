@@ -17,6 +17,7 @@ const PROTECTED_PREFIXES = [
   '/chat',
   '/profile',
   '/notifications',
+  '/saved',
   '/onboarding',
   '/admin',
 ];
@@ -73,6 +74,7 @@ export const config = {
     '/chat/:path*',
     '/profile/:path*',
     '/notifications/:path*',
+    '/saved',
     '/owner/:path*',
     '/onboarding',
     '/admin',

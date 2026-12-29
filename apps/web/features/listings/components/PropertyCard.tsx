@@ -10,6 +10,7 @@ import { cx } from '@/components/app/ui';
 import { SafeImage } from '@/components/app/states';
 import { SampleChip, isSampleListing } from '../sample';
 import { kindLabel, pgSummary, rentUnit } from '../propertyTypes';
+import { SaveButton } from '@/features/saved/components/SaveButton';
 
 // Marketplace card, consumer pass (2026-12-22). Photography first: a near-square photo
 // with a carousel of the listing's real photos (arrows on hover/focus, swipe on touch,
@@ -18,10 +19,9 @@ import { kindLabel, pgSummary, rentUnit } from '../propertyTypes';
 //   Furnished 2 BHK near Beltola Tiniali    (the owner's title)
 //   Available from 5 Jan · Furnished        (only what the listing really says)
 //   ₹15,500 / month                         (a PG: "PG in Jalukbari", sharing · food, "/ person / month")
-// No border, no white box, no invented badges and no favourite heart (saved homes don't
-// exist yet). Sample listings keep their "Sample" label on the photo.
+// No border, no white box and no invented badges. A heart on the photo saves the home. Sample listings keep their "Sample" label on the photo.
 //
-// The card is one real link to /listing/[id]; the carousel buttons sit beside the link
+// The card is one real link to /listing/[id]; the heart and carousel buttons sit beside the link
 // (not inside it), so they never navigate.
 
 /** Kept for callers that still import it; the browse preview panel is retired. */
@@ -187,6 +187,7 @@ export function PropertyCard({
           </span>
         </div>
       )}
+      <SaveButton listingId={listing.id} title={listing.title} className="absolute right-0.5 top-0.5" />
     </div>
   );
 }
@@ -220,50 +221,53 @@ function CarouselButton({ side, hidden, onClick }: { side: 'left' | 'right'; hid
 export function DiscoveryCard({ listing, showLocality = false, priority = false }: { listing: Listing; showLocality?: boolean; priority?: boolean }) {
   const photo = listing.images[0];
   return (
-    <Link
-      href={`/listing/${listing.id}`}
-      data-listing-card
-      data-listing-id={listing.id}
-      className="group/card block min-w-0 rounded-[20px] outline-none focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-4"
-    >
-      <div className="relative aspect-[20/19] overflow-hidden rounded-[20px] bg-app-subtle [transform:translateZ(0)]">
-        {photo ? (
-          <SafeImage
-            src={photo.cloudinaryUrl}
-            alt=""
-            fill
-            priority={priority}
-            sizes="(min-width: 1640px) 15vw, (min-width: 1280px) 17vw, (min-width: 1024px) 21vw, (min-width: 768px) 28vw, 46vw"
-            className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)] group-hover/card:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover/card:scale-100"
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-app-muted">
-            <Images size={20} aria-hidden />
-            <span className="sr-only">No photos yet</span>
-          </div>
-        )}
-        {isSampleListing(listing.id) && <SampleChip variant="photo" className="absolute left-2.5 top-2.5 !gap-1 !px-2.5 !py-1 !text-xs" />}
-      </div>
-      <div className="px-0.5 pt-2.5">
-        {listing.propertyType === 'pg' ? (
-          // PG: "PG in Jalukbari" / "Double sharing · Food included" / "₹5,500 / person / month".
-          <>
-            <h3 className="truncate text-[14px] font-semibold leading-[18px] text-app-ink">PG in {listing.locality}</h3>
-            <p className="mt-0.5 truncate text-[13px] leading-[18px] text-app-muted">{pgSummary(listing).join(' · ') || listing.title}</p>
-            <p className="truncate text-[13px] leading-[18px] text-app-ink">
-              <span className="font-semibold">{formatRent(listing.rent)}</span> {rentUnit('pg')}
-            </p>
-          </>
-        ) : (
-          <>
-            <h3 className="truncate text-[14px] font-semibold leading-[18px] text-app-ink">{listing.title}</h3>
-            <p className="mt-0.5 truncate text-[13px] leading-[18px] text-app-muted">
-              {formatRent(listing.rent)} / month{showLocality ? ` · ${listing.locality}` : ''}
-            </p>
-          </>
-        )}
-      </div>
-    </Link>
+    <div className="group/card relative min-w-0">
+      <Link
+        href={`/listing/${listing.id}`}
+        data-listing-card
+        data-listing-id={listing.id}
+        className="block rounded-[20px] outline-none focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-4"
+      >
+        <div className="relative aspect-[20/19] overflow-hidden rounded-[20px] bg-app-subtle [transform:translateZ(0)]">
+          {photo ? (
+            <SafeImage
+              src={photo.cloudinaryUrl}
+              alt=""
+              fill
+              priority={priority}
+              sizes="(min-width: 1640px) 15vw, (min-width: 1280px) 17vw, (min-width: 1024px) 21vw, (min-width: 768px) 28vw, 46vw"
+              className="object-cover transition-transform duration-500 ease-[cubic-bezier(0.2,0,0,1)] group-hover/card:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover/card:scale-100"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-app-muted">
+              <Images size={20} aria-hidden />
+              <span className="sr-only">No photos yet</span>
+            </div>
+          )}
+          {isSampleListing(listing.id) && <SampleChip variant="photo" className="absolute left-2.5 top-2.5 !gap-1 !px-2.5 !py-1 !text-xs" />}
+        </div>
+        <div className="px-0.5 pt-2.5">
+          {listing.propertyType === 'pg' ? (
+            // PG: "PG in Jalukbari" / "Double sharing · Food included" / "₹5,500 / person / month".
+            <>
+              <h3 className="truncate text-[14px] font-semibold leading-[18px] text-app-ink">PG in {listing.locality}</h3>
+              <p className="mt-0.5 truncate text-[13px] leading-[18px] text-app-muted">{pgSummary(listing).join(' · ') || listing.title}</p>
+              <p className="truncate text-[13px] leading-[18px] text-app-ink">
+                <span className="font-semibold">{formatRent(listing.rent)}</span> {rentUnit('pg')}
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="truncate text-[14px] font-semibold leading-[18px] text-app-ink">{listing.title}</h3>
+              <p className="mt-0.5 truncate text-[13px] leading-[18px] text-app-muted">
+                {formatRent(listing.rent)} / month{showLocality ? ` · ${listing.locality}` : ''}
+              </p>
+            </>
+          )}
+        </div>
+      </Link>
+      <SaveButton listingId={listing.id} title={listing.title} className="absolute right-0 top-0" />
+    </div>
   );
 }
 

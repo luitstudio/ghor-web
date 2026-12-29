@@ -10,6 +10,7 @@ import Link from 'next/link';
 import L from 'leaflet';
 import { MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import { X } from 'lucide-react';
+import { SaveButton } from '@/features/saved/components/SaveButton';
 import type { MapPin } from '../api';
 
 // Guwahati — the only launch city (root CLAUDE.md §2).
@@ -183,6 +184,7 @@ export default function ListingsMap({
             >
               <X size={15} strokeWidth={2.5} aria-hidden />
             </button>
+            <SaveButton key={active.id} listingId={active.id} title={active.title} className="absolute right-12 top-[5px] z-10" />
             <Link href={`/listing/${active.id}`} className="block outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-ink">
               <div className="relative aspect-[16/10] bg-app-subtle">
                 {active.imageUrl ? (

@@ -28,6 +28,7 @@ import { useRequireAuth } from '@/features/auth/session';
 import { ReportDialog } from '@/features/reports/components/ReportDialog';
 import { RatingDisplay } from '@/features/reviews/components/RatingDisplay';
 import { ReviewsSection } from '@/features/reviews/components/ReviewsSection';
+import { SaveButton } from '@/features/saved/components/SaveButton';
 import { SimilarListings } from '@/features/listings/components/SimilarListings';
 import { ListingInsights } from '@/features/listings/components/ListingInsights';
 import { PhotoGallery } from '@/features/listings/components/PhotoGallery';
@@ -235,6 +236,7 @@ export default function ListingDetailPage() {
               <button onClick={handleShare} className={ghost}>
                 {shared ? <Check size={16} aria-hidden /> : <Share2 size={16} aria-hidden />} {shared ? 'Link copied' : 'Share'}
               </button>
+              {!isOwner && <SaveButton look="text" listingId={listing.id} title={listing.title} className={ghost} />}
               {!isOwner && (
                 <button onClick={openReport} className={ghost}>
                   <Flag size={15} aria-hidden /> Report
@@ -249,7 +251,10 @@ export default function ListingDetailPage() {
               mobileActions={
                 <>
                   <IconButton icon={ArrowLeft} label="Back" tone="solid" onClick={() => router.back()} />
-                  <IconButton icon={shared ? Check : Share2} label={shared ? 'Link copied' : 'Share listing'} tone="solid" onClick={handleShare} />
+                  <div className="flex gap-2.5">
+                    <IconButton icon={shared ? Check : Share2} label={shared ? 'Link copied' : 'Share listing'} tone="solid" onClick={handleShare} />
+                    {!isOwner && <SaveButton look="solid" listingId={listing.id} title={listing.title} />}
+                  </div>
                 </>
               }
             />

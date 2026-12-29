@@ -14,6 +14,7 @@ import { PushModule } from './push/push.module';
 import { PushTokensModule } from './push-tokens/push-tokens.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { OwnersModule } from './owners/owners.module';
+import { SavedListingsModule } from './saved-listings/saved-listings.module';
 import { EventsModule } from './events/events.module';
 import { AppConfigModule } from './app-config/app-config.module';
 import { UploadsModule } from './uploads/uploads.module';
@@ -41,6 +42,7 @@ import { JobsModule } from './jobs/jobs.module';
     PushTokensModule,
     ReviewsModule,
     OwnersModule,
+    SavedListingsModule,
     EventsModule,
     AppConfigModule,
     UploadsModule,

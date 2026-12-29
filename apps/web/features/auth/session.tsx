@@ -3,7 +3,7 @@
 // Whether this visitor has a session, as read server-side from the httpOnly refresh
 // cookie by app/(product)/layout.tsx (browser JS can't read that cookie). The public
 // marketplace uses it to skip account-only requests for guests and to ask a guest who
-// tries a protected action (chat, call, report, list a property) to sign in — in a modal
+// tries a protected action (chat, call, report, save, list a property) to sign in — in a modal
 // over the current page, then carry on with that action. Outside a provider it reads
 // `true`, so every account page keeps its existing behaviour.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -20,6 +20,8 @@ type AuthRequest = {
   reason: AuthReason;
   /** Same-site path that completes the action. Default: stay exactly where they are. */
   next?: string;
+  /** For an action that needs no navigation: runs here once they're ready, instead of `next`. */
+  onReady?: () => void;
 };
 
 type SessionValue = {
@@ -94,7 +96,8 @@ export function SessionProvider({ signedIn: initial, children }: { signedIn: boo
       qc.setQueryData(profileKey, profile);
       setOpen(null);
       // Same page: hand the action to it as ?intent=… (see the listing page).
-      if (next !== currentPath()) router.replace(next, { scroll: false });
+      if (open?.onReady) open.onReady();
+      else if (next !== currentPath()) router.replace(next, { scroll: false });
       else if (open?.reason === 'owner') {
         toast.success('You’re now a property owner', { duration: 8000, action: { label: 'List a property', onClick: () => router.push('/listing/new') } });
       } else toast.success('You’re logged in');
@@ -152,8 +155,8 @@ export function useSignedIn() {
 /**
  * `requireAuth(request)` returns true for a member. A guest gets the sign-in modal, and a
  * member who never finished onboarding gets the rest of it, and a renter who wants to list
- * gets the owner confirmation; then it returns false, and `request.next` runs once they're
- * done.
+ * gets the owner confirmation; then it returns false, and `request.next` or
+ * `request.onReady` runs once they're done.
  *
  * `guardLink(request)` is the same for a link: put it on onClick. The href stays real, so
  * opening it in a new tab still works, through the /sign-in page.

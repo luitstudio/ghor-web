@@ -22,7 +22,7 @@ import { PhoneForm } from './PhoneForm';
 // happens afterwards is decided by features/auth/session.tsx.
 
 /** `list`: on to the listing form. `owner`: only the switch to an owner account. */
-export type AuthReason = 'login' | 'chat' | 'call' | 'list' | 'owner' | 'report';
+export type AuthReason = 'login' | 'chat' | 'call' | 'save' | 'list' | 'owner' | 'report';
 
 type Step = 'phone' | 'code' | 'name' | 'role' | 'community' | 'owner';
 
@@ -36,6 +36,7 @@ const COPY: Record<AuthReason, { title: string; body: string; finish: string }> 
   login: { title: 'Log in or sign up', body: 'Enter your mobile number to continue.', finish: 'Start exploring' },
   chat: { title: 'Log in to chat with the owner', body: 'Message them directly. It’s free, with no brokerage.', finish: 'Continue to chat' },
   call: { title: 'Log in to call the owner', body: 'Speak to them directly. It’s free, with no brokerage.', finish: 'Continue to call' },
+  save: { title: 'Log in to save this home', body: 'Keep the homes you like together, so they’re easy to find again.', finish: 'Save this home' },
   list: { title: 'Log in to list your property', body: 'Listing on GHOR is free, and renters contact you directly.', finish: 'Continue to your listing' },
   owner: { title: 'Log in to become an owner', body: 'Enter your mobile number to continue.', finish: 'Continue' },
   report: { title: 'Log in to report this home', body: 'Then tell us what’s wrong and we’ll look into it.', finish: 'Continue to report' },

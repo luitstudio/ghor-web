@@ -399,7 +399,7 @@ export class AuthService {
       );
     }
     // P0-10: anonymise, never hard-delete. Personal data (name, phone, Google id, push
-    // tokens, notification inbox, ID-document reference) is removed; the account's
+    // tokens, notification inbox, saved properties, ID-document reference) is removed; the account's
     // listings are archived; everything other people or trust & safety rely on (their
     // conversations and messages, reports, reviews, moderation and audit history) stays.
     // The phone/Google id are freed, so signing up again creates a brand-new profile.
@@ -422,6 +422,7 @@ export class AuthService {
       });
       await tx.pushToken.deleteMany({ where: { userId } });
       await tx.notification.deleteMany({ where: { userId } });
+      await tx.savedListing.deleteMany({ where: { userId } });
       await tx.profile.update({
         where: { id: userId },
         data: {

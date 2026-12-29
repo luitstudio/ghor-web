@@ -33,6 +33,19 @@ export const PROPERTY_GRID =
   'grid grid-cols-1 gap-x-6 gap-y-10 min-[560px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-[1440px]:grid-cols-5';
 const GUTTER = 'px-5 sm:px-6 md:px-10 xl:px-20';
 
+/** The saved page's grid; the page itself keeps its heading while this shows. */
+export function SavedGridSkeleton() {
+  return (
+    <LoadingRegion label="Loading saved properties">
+      <div className={PROPERTY_GRID}>
+        {Array.from({ length: 5 }, (_, i) => (
+          <PropertyCardSkeleton key={i} />
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 /** The marketplace during navigation: header with the search pill, the toolbar and the grid. */
 export function BrowsePageSkeleton() {
   return (

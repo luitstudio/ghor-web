@@ -164,6 +164,7 @@ model Profile {
   reviews       Review[]
   notifications Notification[]
   adminUser     AdminUser?
+  savedListings SavedListing[]
 
   @@map("profiles")
 }
@@ -272,6 +273,7 @@ model Listing {
   reports       Report[]
   institutions  ListingInstitution[]
   reviews       Review[]
+  savedBy       SavedListing[]
 
   @@index([status, city, createdAt(sort: Desc)])
   @@index([status, city, propertyType, createdAt(sort: Desc)])
@@ -319,6 +321,22 @@ model ListingInstitution {
   @@id([listingId, institutionId])
   @@index([institutionId])
   @@map("listing_institutions")
+}
+
+// Saved properties (2026-12-29): a member's private shortlist. The composite key makes a
+// duplicate save impossible. A row says nothing about whether the listing is still public:
+// SavedListingsService checks that on every read.
+model SavedListing {
+  userId    String   @map("user_id")
+  user      Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String   @map("listing_id")
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([userId, listingId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([listingId])
+  @@map("saved_listings")
 }
 
 // Unique on (listingId, seekerId) so re-contacting the same listing reuses the thread.

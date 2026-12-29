@@ -1,5 +1,12 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: Saved properties.** Hearts on homepage and search cards, similar homes, the detail page and the map preview, plus a `/saved` page. No folders, sharing or sorting.
+> - `features/saved/`: `useSave` (optimistic, rolls back, one request per home at a time) and `SaveButton`. Every heart reads one list of saved ids, and `/saved` filters its cards by it.
+> - Guests: `requireAuth({ reason: 'save', onReady })` runs the save on the same page after login or onboarding. `onReady` is for actions that need no navigation.
+> - A saved home that is no longer public shows as "No longer available" with no other detail, because the API sends none.
+> - Phone tabs when signed in: Explore, Saved, Messages, Alerts (renters) or Listings (owners), Profile. The owners' List tab moved into My listings, which has the same button at the top.
+> - Public owner profiles still have no hearts.
+
 > **2026-12-29: Owner activation.** A renter who picks List your property confirms becoming an owner first, then goes straight to the listing form. Nothing changes the account type without that confirmation.
 > - `OwnerActivation.tsx` is the confirmation: a step in `AuthModal` (reasons `list` and `owner`), and the page itself when `/listing/new` is opened directly (`listing/new/layout.tsx`).
 > - It calls `POST /api/auth/become-owner`. That route and `/api/auth/onboarding` share `lib/sessionProxy.ts`, which keeps the cookies in step. **Deploy `apps/api` first**: an older API has no such endpoint.
