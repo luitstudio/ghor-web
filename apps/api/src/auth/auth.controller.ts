@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Patch,
   Post,
   UseGuards,
@@ -77,5 +78,13 @@ export class AuthController {
     @Body() dto: OnboardingDto,
   ) {
     return this.auth.completeOnboarding(user.userId, dto);
+  }
+
+  // Seeker → owner. No body: the account is always the caller's own.
+  @Post('become-owner')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  becomeOwner(@CurrentUser() user: AuthenticatedUser) {
+    return this.auth.becomeOwner(user.userId);
   }
 }

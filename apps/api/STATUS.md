@@ -1,5 +1,11 @@
 # GHOR API — Build Status
 
+> **2026-12-29: Account type lock and `POST /auth/become-owner`.**
+> - **`POST /auth/become-owner`:** signed-in users only, no body, acts on the caller. Seeker → owner in place, with one `account.became_owner` audit row and a fresh token pair. Repeating it returns 200 with null tokens. 400 `ONBOARDING_INCOMPLETE` without a name; 403 `ACCOUNT_TYPE_LOCKED` for `role = admin`.
+> - **`PATCH /auth/onboarding`** sets the role only while the account has no name. Later calls still return 200 and save the name, but keep the role, so existing app retries work.
+> - **Unchanged:** the role is a label, not a permission. Any signed-in account can still create a listing, and admin access still comes from `admin_users`. No migration.
+> - **Tests:** `src/auth/account-type.spec.ts`. The e2e suite was not run.
+
 > **2026-12-23: PG property type.**
 > - **Schema:** `PropertyType` gains `pg`. New nullable fields `pgSharing`, `pgFoodIncluded`, `pgBathroom` and `pgBedsAvailable`.
 > - **API behaviour:** the fields are accepted on create and update, cleared for rooms and flats, public in browse and detail responses, and filterable with `propertyType=pg`.

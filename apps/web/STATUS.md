@@ -1,5 +1,17 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: Owner activation.** A renter who picks List your property confirms becoming an owner first, then goes straight to the listing form. Nothing changes the account type without that confirmation.
+> - `OwnerActivation.tsx` is the confirmation: a step in `AuthModal` (reasons `list` and `owner`), and the page itself when `/listing/new` is opened directly (`listing/new/layout.tsx`).
+> - It calls `POST /api/auth/become-owner`. That route and `/api/auth/onboarding` share `lib/sessionProxy.ts`, which keeps the cookies in step. **Deploy `apps/api` first**: an older API has no such endpoint.
+> - Signed-in renters now see "List your property" in the header and account menu. Their phone tab bar is unchanged.
+> - The `/listing/new` gate is a courtesy, not access control: the API lets any signed-in account create a listing.
+
+> **2026-12-29: Account settings.** `/profile` is now a settings workspace: `/profile/personal-info`, `/security`, `/privacy` and `/preferences` (`features/account/`). Desktop has a side navigation; phones get a list and one screen per section.
+> - Only supported settings are shown. The API has no email, photo, phone change, notification preferences or session list.
+> - Privacy copy describes the API's response shapes; update `Privacy.tsx` when those change.
+> - Renter → owner: same account, one way. See Owner activation above.
+> - The delete-account dialog now matches what the API does (anonymise, keep other people's chats and reviews). The Privacy Policy still says everything is deleted; tracked in the root `STATUS.md`, Immediate blockers.
+
 > **2026-12-29: Contextual sign-in modal.** Guests now sign in over the page they're on; Log in, Chat, Call, Report and List your property all open the modal.
 > - `features/auth/components/AuthModal.tsx` is the modal. `PhoneForm.tsx` and `OtpForm.tsx` hold the form logic, shared with `/sign-in` and `/verify-otp`, which stay as the fallback for direct URLs and expired sessions.
 > - `features/auth/session.tsx` opens it (`requireAuth`, `guardLink`) and decides what happens next: stay in place, finish the action on the same page through `?intent=chat|call|report`, or do a full load to another page.
@@ -14,7 +26,6 @@
 > - **PG category:** a PG tab and row, PG details on cards, the detail page and the create/edit forms, and a per-person rent unit.
 > - **Verified at closure:** `tsc` and lint. Before this closure, the PG and Homepage V2 browser flow suites passed. The final production `next build` and smoke test were skipped at closure.
 > - **Not done yet:**
->   - Account settings redesign.
 >   - Saved properties.
 >   - Messaging and owner-experience refinement.
 >   - A successful live Cloudinary upload, which needs real credentials.

@@ -11,17 +11,25 @@ import { useFocusTrap } from '@/components/ui/overlay';
 import { CommunityCommitment } from './CommunityCommitment';
 import { NameField, RoleCards, VerifiedPhone } from './OnboardingFields';
 import { OTP_LENGTH, OtpForm, maskPhone } from './OtpForm';
+import { OWNER_ACTIVATION, OwnerActivation } from './OwnerActivation';
 import { PhoneForm } from './PhoneForm';
 
 // Contextual sign-in (2026-12-29): opens over whatever the guest was looking at, so the
 // property, filters, URL and scroll position never go away. Full screen on phones, a
-// centred card from sm up. Steps: number → code, then for a new member name → role. The
+// centred card from sm up. Steps: number → code, then for a new member name → role.
+// A renter who came to list also confirms the switch to an owner account ('owner'). The
 // forms are the same ones the /sign-in, /verify-otp and /onboarding pages use; what
 // happens afterwards is decided by features/auth/session.tsx.
 
-export type AuthReason = 'login' | 'chat' | 'call' | 'list' | 'report';
+/** `list`: on to the listing form. `owner`: only the switch to an owner account. */
+export type AuthReason = 'login' | 'chat' | 'call' | 'list' | 'owner' | 'report';
 
-type Step = 'phone' | 'code' | 'name' | 'role' | 'community';
+type Step = 'phone' | 'code' | 'name' | 'role' | 'community' | 'owner';
+
+/** A renter's account has to become an owner's before this can go ahead. */
+export function needsActivation(reason: AuthReason, profile: Profile) {
+  return (reason === 'list' || reason === 'owner') && profile.role === 'seeker';
+}
 
 /** `finish`: the last onboarding button says what comes next. */
 const COPY: Record<AuthReason, { title: string; body: string; finish: string }> = {
@@ -29,6 +37,7 @@ const COPY: Record<AuthReason, { title: string; body: string; finish: string }> 
   chat: { title: 'Log in to chat with the owner', body: 'Message them directly. It’s free, with no brokerage.', finish: 'Continue to chat' },
   call: { title: 'Log in to call the owner', body: 'Speak to them directly. It’s free, with no brokerage.', finish: 'Continue to call' },
   list: { title: 'Log in to list your property', body: 'Listing on GHOR is free, and renters contact you directly.', finish: 'Continue to your listing' },
+  owner: { title: 'Log in to become an owner', body: 'Enter your mobile number to continue.', finish: 'Continue' },
   report: { title: 'Log in to report this home', body: 'Then tell us what’s wrong and we’ll look into it.', finish: 'Continue to report' },
 };
 
@@ -73,36 +82,38 @@ function useContentHeight() {
 /** Mounted only while open. */
 export function AuthModal({
   reason,
-  setupProfile,
+  member: initial,
   onAccepted,
   onExpired,
   onClose,
   onDone,
 }: {
   reason: AuthReason;
-  /** Signed in already but never finished onboarding: start at the name step. */
-  setupProfile: Profile | null;
+  /** Signed in already: start at the name step, or at the owner confirmation. */
+  member: Profile | null;
   /** The code went through: this visitor now has a session, whatever happens next. */
   onAccepted: () => void;
   /** The session ended during onboarding; the visitor starts again from their number. */
   onExpired: () => void;
-  /** Closed without finishing. `unfinished`: signed in, but onboarding is still to do. */
-  onClose: (unfinished: Profile | null) => void;
+  /** Closed without finishing. `member`: signed in, with or without a name so far. */
+  onClose: (member: Profile | null) => void;
   onDone: (profile: Profile) => void;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descId = useId();
-  const [phone, setPhone] = useState(setupProfile?.phone ?? '');
-  // The new member being set up, once their code is accepted.
-  const [member, setMember] = useState<Profile | null>(setupProfile);
+  const [phone, setPhone] = useState(initial?.phone ?? '');
+  // Who's signed in, once their code is accepted.
+  const [member, setMember] = useState<Profile | null>(initial);
   const [accepted, setAccepted] = useState(false);
   // While a code is being checked the outcome is unknown, so the modal stays put.
   const [verifying, setVerifying] = useState(false);
-  const onboarding = useOnboarding(reason === 'list' ? 'owner' : 'seeker');
-  const busy = verifying || onboarding.saving;
+  const onboarding = useOnboarding(reason === 'list' || reason === 'owner' ? 'owner' : 'seeker');
+  const [activating, setActivating] = useState(false);
+  const [settingUp, setSettingUp] = useState(!initial?.fullName);
+  const busy = verifying || activating || (settingUp && onboarding.saving);
   const { step, direction, push, restart, back, exit, unwind } = useStepHistory<Step>({
-    first: setupProfile ? 'name' : 'phone',
+    first: !initial ? 'phone' : initial.fullName ? 'owner' : 'name',
     locked: busy,
     onExit: () => onClose(member),
   });
@@ -133,10 +144,21 @@ export function AuthModal({
     onDone(profile);
   }
 
-  function handleSignedIn(profile: Profile) {
-    if (profile.fullName) return finish(profile);
+  // Set up. Either that's everything, or a renter still has to confirm becoming an owner.
+  function proceed(profile: Profile) {
+    if (!needsActivation(reason, profile)) return finish(profile);
     setMember(profile);
     setVerifying(false);
+    setSettingUp(false);
+    // What came before is saved, so Back from here leaves rather than returning to it.
+    restart('owner');
+  }
+
+  function handleSignedIn(profile: Profile) {
+    if (profile.fullName) return proceed(profile);
+    setMember(profile);
+    setVerifying(false);
+    setSettingUp(true);
     // The code is used up, so Back from here leaves rather than returning to it.
     restart('name');
   }
@@ -151,12 +173,16 @@ export function AuthModal({
     e.preventDefault();
     if (!onboarding.saving && !onboarding.checkName()) return back();
     const profile = await onboarding.submit();
-    if (profile) finish(profile);
+    if (profile) proceed(profile);
   }
 
   // What they typed is kept; only the number has to be verified again.
   async function verifyAgain() {
     await signOut();
+    startAgain();
+  }
+
+  function startAgain() {
     onExpired();
     setMember(null);
     setAccepted(false);
@@ -178,6 +204,7 @@ export function AuthModal({
     name: { title: 'Welcome to GHOR', body: 'You’re in. What should we call you?' },
     role: { title: 'What brings you here?', body: 'Pick the one that fits you best.' },
     community: { title: 'Our community commitment', body: 'Renting works better when everyone looks out for each other.' },
+    owner: OWNER_ACTIVATION,
   };
   const { title, body } = HEADINGS[step];
   const canGoBack = (step === 'code' && !accepted) || step === 'role' || step === 'community';
@@ -191,7 +218,7 @@ export function AuthModal({
         // Keep focus in the field. A stray click shouldn't abandon a half-finished account;
         // Close, Escape and Back still leave.
         e.preventDefault();
-        if (!member) exit();
+        if (!member || member.fullName) exit();
       }}
     >
       <div
@@ -246,7 +273,7 @@ export function AuthModal({
               <h2
                 id={titleId}
                 // Steps without a text field announce themselves instead.
-                {...(step === 'role' || step === 'community' ? { tabIndex: -1, 'data-autofocus': true } : {})}
+                {...(step === 'role' || step === 'community' || step === 'owner' ? { tabIndex: -1, 'data-autofocus': true } : {})}
                 className="text-[26px] font-semibold leading-[1.2] !tracking-[-0.02em] text-app-ink !outline-none"
               >
                 {title}
@@ -327,7 +354,7 @@ export function AuthModal({
                           <LoadingSpinner size="sm" /> Setting up your account…
                         </>
                       ) : (
-                        copy.finish
+                        reason === 'list' && onboarding.role === 'seeker' ? 'Continue' : copy.finish
                       )}
                     </button>
                   )}
@@ -338,6 +365,16 @@ export function AuthModal({
                     </button>
                   </p>
                 </form>
+              )}
+
+              {step === 'owner' && (
+                <OwnerActivation
+                  confirmLabel={reason === 'list' ? 'Become an owner and continue' : 'Become an owner'}
+                  onBusyChange={setActivating}
+                  onActivated={finish}
+                  onDismiss={exit}
+                  onSessionEnded={startAgain}
+                />
               )}
 
               {step === 'community' && (

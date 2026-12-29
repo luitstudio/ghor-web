@@ -71,6 +71,15 @@ export async function completeOnboarding(values: {
   return profile;
 }
 
+/** Seeker → owner on this account, once the member confirmed it. Safe to repeat. */
+export async function becomeOwner(): Promise<Profile> {
+  // Its own route for the same reason as onboarding: the session may be reissued.
+  const res = await fetchWithTimeout('/api/auth/become-owner', { method: 'POST' });
+  if (!res.ok) throw new ApiError(res.status, await parseErrorMessage(res));
+  const { profile } = (await res.json()) as { profile: Profile };
+  return profile;
+}
+
 export async function updateProfile(values: { fullName: string }): Promise<Profile> {
   return apiRequest<Profile>('/auth/me', { method: 'PATCH', body: JSON.stringify(values) });
 }

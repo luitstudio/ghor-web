@@ -231,19 +231,19 @@ export function ListingFormSkeleton({ wizard = false }: { wizard?: boolean }) {
 
 // ---------------------------------------------------------------- Profile
 
+/** One settings section (features/account), inside its layout. */
 export function ProfileSkeleton() {
   return (
-    <LoadingRegion label="Loading your profile" className="mx-auto max-w-[960px] px-4 pb-16 pt-6 sm:px-6 md:pt-10">
-      <Skeleton className="h-7 w-32" />
-      <div className="mt-6 flex items-center gap-4">
-        <Skeleton className="size-14 rounded-full" />
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-4 w-64" />
-        </div>
+    <LoadingRegion label="Loading your account">
+      <Skeleton className="h-8 w-56" />
+      <div className="mt-6 divide-y divide-app-border-soft">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="space-y-2.5 py-6">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-4 w-60" />
+          </div>
+        ))}
       </div>
-      <Skeleton className="mt-8 h-48 rounded-xl" />
-      <Skeleton className="mt-6 h-40 rounded-xl" />
     </LoadingRegion>
   );
 }

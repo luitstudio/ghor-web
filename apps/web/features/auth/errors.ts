@@ -1,4 +1,4 @@
-// Maps phone-OTP and onboarding failures to copy a renter or owner can act on. The API's
+// Maps phone-OTP, onboarding and owner-activation failures to copy a renter or owner can act on. The API's
 // own messages (apps/api src/auth/otp.service.ts) are matched by meaning and replaced —
 // never shown verbatim — so exception names, provider errors and hosts can't leak.
 import { ApiError } from '@/lib/apiClient';
@@ -53,7 +53,7 @@ export function authError(code: AuthErrorCode): AuthError {
   };
 }
 
-export function toAuthError(e: unknown, step: 'send' | 'verify' | 'onboarding'): AuthError {
+export function toAuthError(e: unknown, step: 'send' | 'verify' | 'onboarding' | 'activation'): AuthError {
   const kind = classifyError(e);
   if (kind === 'offline') return authError('offline');
   if (kind === 'timeout') return authError('timeout');
@@ -83,6 +83,10 @@ export function toAuthError(e: unknown, step: 'send' | 'verify' | 'onboarding'):
   if (step === 'onboarding') {
     if (kind === 'session') return authError('session');
     if (kind === 'invalid') return authError('invalidOnboarding');
+    if (kind === 'unavailable' || kind === 'server') return authError('unavailable');
+  }
+  if (step === 'activation') {
+    if (kind === 'session') return authError('session');
     if (kind === 'unavailable' || kind === 'server') return authError('unavailable');
   }
   return authError('unknown');

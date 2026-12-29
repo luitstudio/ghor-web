@@ -2,6 +2,7 @@
 
 import { BadgeCheck, Check } from 'lucide-react';
 import { HomesIllustration, KeysIllustration } from '@/features/listings/components/illustrations';
+import { formatPhone } from '@/features/account/format';
 import type { OnboardingError, OnboardingRole } from '@/features/auth/useOnboarding';
 import { AUTH_LABEL, appError, appInput, cx } from '@/components/app/ui';
 
@@ -49,11 +50,6 @@ export function NameField({
       )}
     </div>
   );
-}
-
-/** +919876543210 -> "+91 98765 43210" */
-function formatPhone(phone: string) {
-  return phone.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
 }
 
 /** Read-only: the number is the account's sign-in and has just been verified by code. */

@@ -7,9 +7,9 @@ import { friendlyError } from '@/lib/errors';
 
 const CONFIRM_WORD = 'DELETE';
 
-// Typed confirmation, not a one-tap "Are you sure?" — this is irreversible and takes the
-// user's listings and every conversation (both sides) with it. See apps/api's
-// AuthService.deleteAccount() for exactly what's removed.
+// Typed confirmation, not a one-tap "Are you sure?" — this is irreversible. The wording
+// follows apps/api's AuthService.deleteAccount(): personal details are erased and listings
+// archived, while chats, reviews and reports stay for the other people involved.
 export function DeleteAccountDialog({
   open,
   onClose,
@@ -46,7 +46,7 @@ export function DeleteAccountDialog({
       onClose={handleClose}
       dismissible={!pending}
       title="Delete your account?"
-      description="This can’t be undone. It permanently deletes:"
+      description="This can’t be undone."
       footer={
         <>
           <button type="button" onClick={handleClose} disabled={pending} className={appButton('outline')}>
@@ -64,10 +64,10 @@ export function DeleteAccountDialog({
       }
     >
       <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-app-ink marker:text-app-muted">
-        <li>your profile and sign-in</li>
-        <li>all your listings and their photos</li>
-        <li>all your conversations and messages</li>
-        <li>your reviews, reports and notifications</li>
+        <li>Your name, mobile number and notifications are erased, and you’re signed out everywhere.</li>
+        <li>Your listings are taken down.</li>
+        <li>Messages and reviews you wrote stay for the people involved, under “Deleted user”.</li>
+        <li>Signing up again with this number starts a new account.</li>
       </ul>
 
       {error && (

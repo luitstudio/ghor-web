@@ -273,14 +273,25 @@ export class AuthService {
     // every first-time user does immediately after verify in the real app flow) and the
     // admin role was clobbered back to 'seeker' on the very next request.
     const nextRole = before.role === 'admin' ? 'admin' : dto.role;
-    // First completion only (no name yet) — onboarding can be re-submitted.
-    if (!before.fullName) {
+    // Onboarding is complete once the account has a name, and it sets the account type
+    // only that first time. Later submissions (an app retrying a lost response, an old
+    // client) still succeed and save the name, but the role stays: seeker → owner goes
+    // through becomeOwner(). The where clause makes this hold for concurrent requests too.
+    const first = before.fullName
+      ? { count: 0 }
+      : await this.prisma.profile.updateMany({
+          where: { id: userId, fullName: before.fullName, role: before.role },
+          data: { fullName: dto.fullName, role: nextRole },
+        });
+    if (first.count) {
       this.events.record(userId, 'signup', { role: nextRole });
     }
-    const updated = await this.prisma.profile.update({
-      where: { id: userId },
-      data: { fullName: dto.fullName, role: nextRole },
-    });
+    const updated = first.count
+      ? await this.prisma.profile.findUniqueOrThrow({ where: { id: userId } })
+      : await this.prisma.profile.update({
+          where: { id: userId },
+          data: { fullName: dto.fullName },
+        });
 
     // idDocumentUrl is sensitive (root CLAUDE.md §6) — never returned, same as getProfile().
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -296,6 +307,53 @@ export class AuthService {
       const tokens = await this.issueTokens(updated);
       return { profile, ...tokens };
     }
+    return { profile, accessToken: null, refreshToken: null };
+  }
+
+  // Seeker → owner on the same account, only ever at the member's explicit request. It
+  // changes profiles.role and nothing else: identity, chats, reviews and listings belong to
+  // the user id. The role is a marketplace label, not a permission (admin power comes from
+  // admin_users), and there is no way back from here on purpose. Safe to repeat: only the
+  // request that changes the row writes the audit entry and gets new tokens.
+  async becomeOwner(userId: string) {
+    const { profile: updated, changed } = await this.prisma.$transaction(
+      async (tx) => {
+        const { count } = await tx.profile.updateMany({
+          where: { id: userId, role: 'seeker', fullName: { not: null } },
+          data: { role: 'owner' },
+        });
+        if (count) {
+          await this.audit.record(tx, {
+            category: 'user_action',
+            action: 'account.became_owner',
+            actor: { type: 'user', id: userId, role: 'seeker' },
+            target: { type: 'profile', id: userId },
+            before: { role: 'seeker' },
+            after: { role: 'owner' },
+          });
+        }
+        const profile = await tx.profile.findUniqueOrThrow({
+          where: { id: userId },
+        });
+        return { profile, changed: count > 0 };
+      },
+    );
+    if (updated.role === 'admin') {
+      throw new ForbiddenException({
+        message: 'This account type cannot be changed here',
+        code: 'ACCOUNT_TYPE_LOCKED',
+      });
+    }
+    if (updated.role !== 'owner') {
+      throw new BadRequestException({
+        message: 'Finish setting up your account first',
+        code: 'ONBOARDING_INCOMPLETE',
+      });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { idDocumentUrl, ...profile } = updated;
+    // Fresh tokens so the JWT's role claim isn't stale, same as completeOnboarding().
+    if (changed) return { profile, ...(await this.issueTokens(updated)) };
     return { profile, accessToken: null, refreshToken: null };
   }
 

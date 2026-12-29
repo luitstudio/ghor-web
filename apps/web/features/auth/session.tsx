@@ -13,7 +13,7 @@ import { safeReturnPath } from '@/lib/returnPath';
 import { setAnalyticsEnabled } from '@/lib/analytics';
 import { useAppToast } from '@/components/app/toast';
 import { profileKey, type Profile } from './api';
-import { AuthModal, type AuthReason } from './components/AuthModal';
+import { AuthModal, needsActivation, type AuthReason } from './components/AuthModal';
 
 type AuthRequest = {
   /** What the guest was trying to do: sets the modal's wording. */
@@ -42,7 +42,7 @@ export function SessionProvider({ signedIn: initial, children }: { signedIn: boo
   // Signing in through the modal doesn't reload the page. Signing out always does.
   const [override, setOverride] = useState<boolean | null>(null);
   const signedIn = override ?? initial;
-  const [open, setOpen] = useState<(AuthRequest & { setupProfile: Profile | null }) | null>(null);
+  const [open, setOpen] = useState<(AuthRequest & { member: Profile | null }) | null>(null);
   // A code was accepted in the open modal, but the page still shows the guest view.
   const accepted = useRef(false);
 
@@ -67,10 +67,11 @@ export function SessionProvider({ signedIn: initial, children }: { signedIn: boo
 
   const ensureReady = useCallback(
     (request: AuthRequest) => {
-      // Signed in without a name: onboarding was interrupted, so finish it first.
+      // Signed in without a name: onboarding was interrupted, so finish it first. A renter
+      // who wants to list confirms the switch to an owner account first.
       const profile = signedIn ? qc.getQueryData<Profile>(profileKey) : undefined;
-      if (signedIn && (!profile || profile.fullName)) return true;
-      setOpen({ ...request, setupProfile: profile ?? null });
+      if (signedIn && (!profile || (profile.fullName && !needsActivation(request.reason, profile)))) return true;
+      setOpen({ ...request, member: profile ?? null });
       return false;
     },
     [signedIn, qc],
@@ -80,26 +81,35 @@ export function SessionProvider({ signedIn: initial, children }: { signedIn: boo
     (profile: Profile) => {
       const next = safeReturnPath(open?.next ?? currentPath());
       if (new URL(next, window.location.origin).pathname !== window.location.pathname) {
-        // Another page: a full load, so no signed-out prefetch can bounce it to sign-in.
-        window.location.assign(next);
+        if (!signedIn) {
+          // A full load, so no signed-out prefetch can bounce it to sign-in.
+          window.location.assign(next);
+          return;
+        }
+        qc.setQueryData(profileKey, profile);
+        setOpen(null);
+        router.push(next);
         return;
       }
       qc.setQueryData(profileKey, profile);
       setOpen(null);
       // Same page: hand the action to it as ?intent=… (see the listing page).
       if (next !== currentPath()) router.replace(next, { scroll: false });
-      else toast.success('You’re logged in');
+      else if (open?.reason === 'owner') {
+        toast.success('You’re now a property owner', { duration: 8000, action: { label: 'List a property', onClick: () => router.push('/listing/new') } });
+      } else toast.success('You’re logged in');
       startSession();
     },
-    [open, qc, router, toast, startSession],
+    [open, signedIn, qc, router, toast, startSession],
   );
 
   const handleClose = useCallback(
-    (unfinished: Profile | null) => {
+    (member: Profile | null) => {
       setOpen(null);
+      if (member) qc.setQueryData(profileKey, member);
       if (!accepted.current) return;
-      if (unfinished) {
-        qc.setQueryData(profileKey, unfinished);
+      if (member?.fullName) toast.success('You’re logged in');
+      else if (member) {
         toast.info('You’re logged in', { description: 'Your account still needs a name. You can finish setting it up from the menu.' });
       }
       startSession();
@@ -124,7 +134,7 @@ export function SessionProvider({ signedIn: initial, children }: { signedIn: boo
       {open && (
         <AuthModal
           reason={open.reason}
-          setupProfile={open.setupProfile}
+          member={open.member}
           onAccepted={handleAccepted}
           onExpired={handleExpired}
           onClose={handleClose}
@@ -141,8 +151,9 @@ export function useSignedIn() {
 
 /**
  * `requireAuth(request)` returns true for a member. A guest gets the sign-in modal, and a
- * member who never finished onboarding gets the rest of it; then it returns false, and
- * `request.next` runs once they're done.
+ * member who never finished onboarding gets the rest of it, and a renter who wants to list
+ * gets the owner confirmation; then it returns false, and `request.next` runs once they're
+ * done.
  *
  * `guardLink(request)` is the same for a link: put it on onClick. The href stays real, so
  * opening it in a new tab still works, through the /sign-in page.

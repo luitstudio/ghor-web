@@ -31,7 +31,8 @@ import { AppAvatar as Avatar, CountBadge, cx } from '@/components/app/ui';
 //    header because the search state lives there (BrowseScreen); every other page gets
 //    <SiteHeader /> from here.
 //  - Phones: the bottom tab bar. Pages with their own fixed action bar hide it.
-// Navigation stays role-aware: owners also get "My listings" and "List a property".
+// Navigation stays role-aware: owners also get "My listings" and "List a property";
+// renters get "List your property", which confirms the switch to an owner account first.
 const HIDE_TABBAR = [/^\/listing\/new/, /^\/listing\/[^/]+(\/edit)?$/, /^\/chat\//];
 // Listing detail draws its own back/share buttons over the photos on phones.
 const HIDE_MOBILE_HEADER = [/^\/listing\/(?!new$)[^/]+$/];
@@ -55,6 +56,7 @@ function useNavData() {
     profile,
     pathname,
     isOwner: profile?.role === 'owner',
+    isRenter: profile?.role === 'seeker',
     unreadNotifications: notifications?.filter((n) => !n.readAt).length ?? 0,
     unreadChats: conversations?.reduce((n, c) => n + (c.unreadCount ?? 0), 0) ?? 0,
   };
@@ -68,7 +70,8 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-// Guest entry points open the sign-in modal over the current page (features/auth/session).
+// Guest entry points open the sign-in modal over the current page (features/auth/session);
+// for a signed-in renter, `list` opens the owner confirmation there.
 // The hrefs are what a new tab gets: the /sign-in page, or /listing/new, which middleware
 // sends there.
 function useGuestLinks() {
@@ -99,7 +102,7 @@ const MENU_ITEM =
   'flex h-11 w-full items-center gap-3 px-4 text-left text-[15px] text-app-ink outline-none transition-colors hover:bg-app-subtle focus-visible:bg-app-subtle';
 
 function AccountMenu() {
-  const { signedIn, profile, isOwner, unreadNotifications, unreadChats, pathname } = useNavData();
+  const { signedIn, profile, isOwner, isRenter, unreadNotifications, unreadChats, pathname } = useNavData();
   const guest = useGuestLinks();
   const { requireAuth } = useRequireAuth();
   const qc = useQueryClient();
@@ -223,6 +226,11 @@ function AccountMenu() {
                   List a property
                 </Link>
               )}
+              {isRenter && (
+                <Link role="menuitem" href={guest.list.href} prefetch={false} onClick={fromMenu(guest.list.onClick)} className={MENU_ITEM}>
+                  List your property
+                </Link>
+              )}
               <Link role="menuitem" href="/profile" className={MENU_ITEM}>
                 Profile &amp; settings
               </Link>
@@ -250,9 +258,8 @@ function AccountMenu() {
 
 /** Right side of every header. */
 export function HeaderActions() {
-  const { signedIn, isOwner } = useNavData();
-  // Seekers don't list; for them the slot stays empty rather than offering a dead end.
-  const showList = !signedIn || isOwner;
+  const { signedIn, isOwner, isRenter } = useNavData();
+  const showList = !signedIn || isOwner || isRenter;
   const { list } = useGuestLinks();
   return (
     <div className="flex shrink-0 items-center justify-end gap-1">
@@ -260,10 +267,10 @@ export function HeaderActions() {
         <Link
           href={list.href}
           onClick={list.onClick}
-          prefetch={signedIn ? undefined : false}
+          prefetch={isOwner ? undefined : false}
           className="hidden h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-app-ink outline-none transition-colors hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-app-ink lg:inline-flex"
         >
-          {signedIn ? 'List a property' : 'List your property'}
+          {isOwner ? 'List a property' : 'List your property'}
         </Link>
       )}
       <AccountMenu />
