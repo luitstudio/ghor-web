@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
@@ -20,7 +20,7 @@ import { useProfile } from '@/features/auth/hooks';
 import { useNotifications } from '@/features/notifications/hooks';
 import { useConversations } from '@/features/chat/hooks';
 import { signOut } from '@/features/auth/api';
-import { useSignedIn } from '@/features/auth/session';
+import { useRequireAuth, useSignedIn } from '@/features/auth/session';
 import { signInHref } from '@/lib/returnPath';
 import { Logo } from '@/components/logo';
 import { AppAvatar as Avatar, CountBadge, cx } from '@/components/app/ui';
@@ -68,16 +68,15 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-// Returns here (path + query, e.g. active filters) after signing in.
-function useSignInNav() {
-  const router = useRouter();
+// Guest entry points open the sign-in modal over the current page (features/auth/session).
+// The hrefs are what a new tab gets: the /sign-in page, or /listing/new, which middleware
+// sends there.
+function useGuestLinks() {
   const pathname = usePathname();
+  const { guardLink } = useRequireAuth();
   return {
-    href: signInHref(pathname),
-    onClick: (e: React.MouseEvent) => {
-      e.preventDefault();
-      router.push(signInHref(window.location.pathname + window.location.search));
-    },
+    signIn: { href: signInHref(pathname), onClick: guardLink({ reason: 'login' }) },
+    list: { href: '/listing/new', onClick: guardLink({ reason: 'list', next: '/listing/new' }) },
   };
 }
 
@@ -101,7 +100,8 @@ const MENU_ITEM =
 
 function AccountMenu() {
   const { signedIn, profile, isOwner, unreadNotifications, unreadChats, pathname } = useNavData();
-  const signIn = useSignInNav();
+  const guest = useGuestLinks();
+  const { requireAuth } = useRequireAuth();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -129,6 +129,15 @@ function AccountMenu() {
       document.removeEventListener('keydown', onKey, true);
     };
   }, [open]);
+
+  // Close the menu first: focus returns to its button when the sign-in modal closes.
+  function fromMenu(open: (e: React.MouseEvent) => void) {
+    return (e: React.MouseEvent) => {
+      setOpen(false);
+      button.current?.focus();
+      open(e);
+    };
+  }
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -184,6 +193,17 @@ function AccountMenu() {
                 )}
               </div>
               <div className="my-1 h-px bg-app-border-soft" />
+              {profile && !profile.fullName && (
+                // Onboarding was interrupted: pick it up where they are.
+                <button
+                  role="menuitem"
+                  type="button"
+                  onClick={fromMenu(() => requireAuth({ reason: 'login' }))}
+                  className={cx(MENU_ITEM, 'font-semibold')}
+                >
+                  Finish setting up
+                </button>
+              )}
               <Link role="menuitem" href="/chats" className={cx(MENU_ITEM, 'font-semibold')}>
                 Messages <CountBadge n={unreadChats} className="ml-auto" />
                 {unreadChats > 0 && <span className="sr-only">, {unreadChats} unread</span>}
@@ -212,11 +232,11 @@ function AccountMenu() {
             </>
           ) : (
             <>
-              <Link role="menuitem" href={signIn.href} onClick={signIn.onClick} className={cx(MENU_ITEM, 'font-semibold')}>
+              <Link role="menuitem" href={guest.signIn.href} prefetch={false} onClick={fromMenu(guest.signIn.onClick)} className={cx(MENU_ITEM, 'font-semibold')}>
                 Log in or sign up
               </Link>
               <div className="my-1 h-px bg-app-border-soft" />
-              <Link role="menuitem" href="/listing/new" className={MENU_ITEM}>
+              <Link role="menuitem" href={guest.list.href} prefetch={false} onClick={fromMenu(guest.list.onClick)} className={MENU_ITEM}>
                 List your property
                 <span className="ml-auto text-[13px] text-app-muted">Free</span>
               </Link>
@@ -233,11 +253,14 @@ export function HeaderActions() {
   const { signedIn, isOwner } = useNavData();
   // Seekers don't list; for them the slot stays empty rather than offering a dead end.
   const showList = !signedIn || isOwner;
+  const { list } = useGuestLinks();
   return (
     <div className="flex shrink-0 items-center justify-end gap-1">
       {showList && (
         <Link
-          href="/listing/new"
+          href={list.href}
+          onClick={list.onClick}
+          prefetch={signedIn ? undefined : false}
           className="hidden h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] font-semibold text-app-ink outline-none transition-colors hover:bg-app-hover focus-visible:ring-2 focus-visible:ring-app-ink lg:inline-flex"
         >
           {signedIn ? 'List a property' : 'List your property'}
@@ -287,20 +310,20 @@ function SiteHeader({ hideOnMobile }: { hideOnMobile: boolean }) {
 // Phones: bottom tab bar
 // ---------------------------------------------------------------------------------
 
-type NavItem = { href: string; label: string; icon: LucideIcon; count: number };
+type NavItem = { href: string; label: string; icon: LucideIcon; count: number; prefetch?: false };
 
 function MobileTabBar() {
   const { signedIn, pathname, isOwner, unreadChats, unreadNotifications } = useNavData();
   const onSearch = useOpenSearch();
-  const signIn = useSignInNav();
+  const guest = useGuestLinks();
   if (HIDE_TABBAR.some((r) => r.test(pathname))) return null;
 
   const tabs: (NavItem & { onClick?: (e: React.MouseEvent) => void })[] = !signedIn
     ? [
         { href: '/', label: 'Explore', icon: Compass, count: 0 },
         { href: '/#search', label: 'Search', icon: Search, count: 0, onClick: onSearch },
-        { href: '/listing/new', label: 'List', icon: Plus, count: 0 },
-        { href: signIn.href, label: 'Log in', icon: LogIn, count: 0, onClick: signIn.onClick },
+        { ...guest.list, label: 'List', icon: Plus, count: 0, prefetch: false },
+        { ...guest.signIn, label: 'Log in', icon: LogIn, count: 0, prefetch: false },
       ]
     : [
         { href: '/', label: 'Explore', icon: Compass, count: 0 },
@@ -333,6 +356,7 @@ function Tab({ item, active, onClick }: { item: NavItem; active: boolean; onClic
   return (
     <Link
       href={item.href}
+      prefetch={item.prefetch}
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
       className={cx(

@@ -1,11 +1,19 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: Contextual sign-in modal.** Guests now sign in over the page they're on; Log in, Chat, Call, Report and List your property all open the modal.
+> - `features/auth/components/AuthModal.tsx` is the modal. `PhoneForm.tsx` and `OtpForm.tsx` hold the form logic, shared with `/sign-in` and `/verify-otp`, which stay as the fallback for direct URLs and expired sessions.
+> - `features/auth/session.tsx` opens it (`requireAuth`, `guardLink`) and decides what happens next: stay in place, finish the action on the same page through `?intent=chat|call|report`, or do a full load to another page.
+> - New members finish in the same modal: name, then role (`useOnboarding.ts`, `OnboardingFields.tsx`, shared with the `/onboarding` fallback page).
+> - Interrupted onboarding: signed in without a name. The next protected action, or "Finish setting up" in the account menu, reopens the modal at the name step.
+> - Each modal step has its own history entry (`useStepHistory.ts`), so browser Back steps back, then closes the modal.
+> - `CommunityCommitment.tsx` is information only. Don't add an "I agree" until consent is stored and the policy is approved.
+> - Not tested: Safari/Firefox, real SMS autofill, a production build.
+
 > **2026-12-23: Homepage V2 and PG accepted and published.**
 > - **Homepage V2:** illustrated category tabs, discovery rows, results mode and compact cards.
 > - **PG category:** a PG tab and row, PG details on cards, the detail page and the create/edit forms, and a per-person rent unit.
 > - **Verified at closure:** `tsc` and lint. Before this closure, the PG and Homepage V2 browser flow suites passed. The final production `next build` and smoke test were skipped at closure.
 > - **Not done yet:**
->   - Contextual auth modal and onboarding redesign.
 >   - Account settings redesign.
 >   - Saved properties.
 >   - Messaging and owner-experience refinement.

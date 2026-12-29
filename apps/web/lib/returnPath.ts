@@ -23,3 +23,9 @@ export function signInHref(next: string) {
   const safe = safeReturnPath(next, '');
   return safe ? `/sign-in?next=${encodeURIComponent(safe)}` : '/sign-in';
 }
+
+/** First sign-in: name and role, then back to `next`. */
+export function onboardingHref(next: string) {
+  const safe = safeReturnPath(next);
+  return safe === DEFAULT_RETURN_PATH ? '/onboarding' : `/onboarding?next=${encodeURIComponent(safe)}`;
+}

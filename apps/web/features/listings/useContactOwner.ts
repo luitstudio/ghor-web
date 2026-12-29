@@ -23,7 +23,7 @@ export function useContactOwner(listing: Listing | undefined) {
   // listing page's ?intent= handling).
   async function chat() {
     if (!listing) return;
-    if (!requireAuth(`/listing/${listing.id}?intent=chat`)) return;
+    if (!requireAuth({ reason: 'chat', next: `/listing/${listing.id}?intent=chat` })) return;
     trackEvent({ eventName: 'contact_tap', listingId: listing.id, channel: 'chat' });
     setError(null);
     try {
@@ -36,7 +36,7 @@ export function useContactOwner(listing: Listing | undefined) {
 
   function call() {
     if (!listing) return;
-    if (!requireAuth(`/listing/${listing.id}`)) return;
+    if (!requireAuth({ reason: 'call', next: `/listing/${listing.id}?intent=call` })) return;
     trackEvent({ eventName: 'contact_tap', listingId: listing.id, channel: 'call' });
     const phone = listing.owner.phone;
     if (!phone) {

@@ -182,6 +182,19 @@ h4 {
     transform: none;
   }
 }
+/* Sign-in modal steps (features/auth/components/AuthModal.tsx). */
+@keyframes ghor-step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes ghor-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
 @keyframes ghor-toast-in {
   from {
     opacity: 0;

@@ -20,6 +20,7 @@ import {
   Zap,
   XCircle,
 } from 'lucide-react';
+import type { Listing } from '@/features/listings/api';
 import { useListing, useUpdateListing } from '@/features/listings/hooks';
 import { useCreateConversation } from '@/features/chat/hooks';
 import { useProfile } from '@/features/auth/hooks';
@@ -79,16 +80,36 @@ export default function ListingDetailPage() {
   const toast = useAppToast();
   const { signedIn, requireAuth } = useRequireAuth();
 
-  // A guest who tapped Chat or Report signed in and came back with ?intent=…: finish
-  // that action once (never for the owner's own listing), then drop the parameter.
+  function dial({ id: listingId, owner: { phone } }: Listing) {
+    trackEvent({ eventName: 'contact_tap', listingId, channel: 'call' });
+    if (!phone) {
+      setError("This owner hasn't added a phone number yet. Send them a message instead.");
+      return;
+    }
+    window.location.href = `tel:${phone}`;
+  }
+
+  // A guest who tapped Chat, Call or Report has signed in, and this page now has
+  // ?intent=…: finish that action once (never for the owner's own listing), then drop the
+  // parameter.
   const intent = useSearchParams().get('intent');
   const resumed = useRef(false);
   useEffect(() => {
     if (resumed.current || !intent || !signedIn || !listing || !profile) return;
     resumed.current = true;
     router.replace(`/listing/${listing.id}`, { scroll: false });
-    if (profile.id === listing.ownerId) return;
+    if (profile.id === listing.ownerId) {
+      toast.info('This is your own listing');
+      return;
+    }
     if (intent === 'report') setReportOpen(true);
+    if (intent === 'call') {
+      // The copy on screen may still be the guest's, without the owner's number.
+      refetch().then(({ data }) => {
+        if (data?.owner.phone) toast.success('You’re logged in', { description: 'Opening your phone app. If nothing happens, tap Call owner.' });
+        if (data) dial(data);
+      });
+    }
     if (intent === 'chat') {
       trackEvent({ eventName: 'contact_tap', listingId: listing.id, channel: 'chat' });
       createConversation
@@ -96,7 +117,7 @@ export default function ListingDetailPage() {
         .then((conversation) => router.push(`/chat/${conversation.id}`))
         .catch((e: unknown) => setError(friendlyError(e, 'We couldn’t open a chat with this owner. Please try again.')));
     }
-  }, [intent, signedIn, listing, profile, router, createConversation]);
+  }, [intent, signedIn, listing, profile, router, createConversation, refetch, toast]);
 
   if (isLoading) return <ListingDetailSkeleton />;
   if (!listing) {
@@ -141,12 +162,12 @@ export default function ListingDetailPage() {
   }
 
   function openReport() {
-    if (requireAuth(`/listing/${listing!.id}?intent=report`)) setReportOpen(true);
+    if (requireAuth({ reason: 'report', next: `/listing/${listing!.id}?intent=report` })) setReportOpen(true);
   }
 
   async function handleChat() {
     // Guests sign in first and come back to this listing with the chat opening.
-    if (!requireAuth(`/listing/${listing!.id}?intent=chat`)) return;
+    if (!requireAuth({ reason: 'chat', next: `/listing/${listing!.id}?intent=chat` })) return;
     // The core conversion event (root CLAUDE.md §4) — counted on tap, before the
     // conversation request, so a failed request still shows up as intent.
     trackEvent({ eventName: 'contact_tap', listingId: listing!.id, channel: 'chat' });
@@ -161,15 +182,8 @@ export default function ListingDetailPage() {
 
   function handleCall() {
     // The owner's number is only shared with signed-in renters (apps/api withholds it).
-    if (!requireAuth(`/listing/${listing!.id}`)) return;
     // Non-null: only ever runs after the `!listing` guard above.
-    const phone = listing!.owner.phone;
-    trackEvent({ eventName: 'contact_tap', listingId: listing!.id, channel: 'call' });
-    if (!phone) {
-      setError("This owner hasn't added a phone number yet. Send them a message instead.");
-      return;
-    }
-    window.location.href = `tel:${phone}`;
+    if (requireAuth({ reason: 'call', next: `/listing/${listing!.id}?intent=call` })) dial(listing!);
   }
 
   // Share listing (root CLAUDE.md §2): native share sheet where available, else copy link.

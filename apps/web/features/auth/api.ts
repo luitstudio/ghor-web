@@ -18,6 +18,9 @@ export type Profile = {
   idVerificationStatus: 'none' | 'pending' | 'verified' | 'rejected';
 };
 
+/** React Query key for the signed-in visitor's profile. */
+export const profileKey = ['profile'];
+
 async function parseErrorMessage(res: Response): Promise<string> {
   try {
     const body = await res.json();

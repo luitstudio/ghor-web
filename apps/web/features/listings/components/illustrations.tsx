@@ -221,3 +221,22 @@ export function PgIllustration({ className }: Props) {
     </svg>
   );
 }
+
+/** "I have a place to rent": a home and its key. */
+export function KeysIllustration({ className }: Props) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden focusable="false">
+      <Shadow rx={25} />
+      <House dx={-5} dy={-3} s={1} />
+      {/* key: shaded edge, then the lit face */}
+      {['#B45309', '#F59E0B'].map((fill, i) => (
+        <g key={fill} fill={fill} transform={`translate(${i ? 0 : 1.1} ${i ? 0 : 1.1}) rotate(38 47 38)`}>
+          <path fillRule="evenodd" d="M47 27 a7.2 7.2 0 1 1 -0.01 0 Z M47 30.6 a2.6 2.6 0 1 0 0.01 0 Z" />
+          <path d="M45.3 40.6 h3.4 V57.5 L47 59.3 L45.3 57.5 Z" />
+          <path d="M48 47 h4.6 v3 h-4.6 Z M48 52 h3.6 v3 h-3.6 Z" />
+        </g>
+      ))}
+      <path d="M41.6 31.2 a7.2 7.2 0 0 1 5 -3.6" fill="none" stroke="#FDE68A" strokeWidth={1.2} strokeLinecap="round" opacity={0.9} />
+    </svg>
+  );
+}
