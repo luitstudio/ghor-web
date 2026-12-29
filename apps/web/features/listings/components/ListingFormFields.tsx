@@ -1,7 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { AlertCircle, Building2, Check, GraduationCap, Home, Users } from 'lucide-react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { AlertCircle, Check, GraduationCap } from 'lucide-react';
+import { FlatIllustration, PgIllustration, RoomIllustration } from './illustrations';
 import type { BathroomType, Listing, PgSharing, PropertyType } from '../api';
 import { AMENITIES, amenityIcon, amenityLabel } from '../amenities';
 import type { Institution } from '@/features/institutions/api';
@@ -10,11 +11,14 @@ import type { Institution } from '@/features/institutions/api';
 // each so the two flows can't drift apart visually.
 
 export const inputClass =
-  'w-full rounded-xl bg-white px-4 py-3.5 text-[16px] text-ink ring-1 ring-inset ring-hairline outline-none transition placeholder:text-muted-soft hover:ring-ink/25 focus:ring-2 focus:ring-primary';
+  'w-full min-w-0 rounded-xl border border-app-border bg-white px-4 py-3.5 text-base text-app-ink !outline-none transition-[border-color,box-shadow] placeholder:text-[#767676] hover:border-[#B0B0B0] ' +
+  'focus:border-app-ink focus:shadow-[inset_0_0_0_1px_#222] aria-[invalid=true]:border-[#C13515] aria-[invalid=true]:shadow-[inset_0_0_0_1px_#C13515]';
 
 // Pass `error` to show a field-level message; give the control
-// aria-describedby={errorId(htmlFor)} so screen readers read it with the field.
+// aria-describedby={describedBy(htmlFor)} so screen readers read it (and the hint) with
+// the field.
 export const errorId = (id?: string) => (id ? `${id}-error` : undefined);
+export const describedBy = (id: string) => `${id}-hint ${id}-error`;
 
 export function Field({
   label,
@@ -25,7 +29,7 @@ export function Field({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   htmlFor?: string;
   optional?: boolean;
   error?: string | null;
@@ -33,108 +37,118 @@ export function Field({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-2 flex items-baseline gap-2 font-semibold text-navy">
+      <label htmlFor={htmlFor} className="flex items-baseline gap-2 text-base font-semibold text-app-ink">
         {label}
-        {optional && <span className="text-sm font-normal text-muted">Optional</span>}
+        {optional && <span className="text-sm font-normal text-app-muted">Optional</span>}
       </label>
-      {children}
+      {hint && <p id={htmlFor && `${htmlFor}-hint`} className="mt-1 text-sm leading-5 text-app-muted">{hint}</p>}
+      <div className="mt-3">{children}</div>
       {error && (
-        <p id={errorId(htmlFor)} className="mt-2 flex items-start gap-1.5 text-sm font-medium text-destructive-pressed">
-          <AlertCircle size={15} className="mt-0.5 shrink-0" aria-hidden /> {error}
+        <p id={errorId(htmlFor)} className="mt-2 flex items-start gap-1.5 text-sm text-[#C13515]">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden /> {error}
         </p>
       )}
-      {hint && !error && <p className="mt-2 text-sm text-muted">{hint}</p>}
     </div>
   );
 }
 
+/** Rupees. Shows Indian grouping ("12,000") except while it is being typed. */
 export function RupeeInput({
   id,
   value,
   onChange,
+  onBlur,
   placeholder,
   invalid = false,
 }: {
   id: string;
   value: string;
   onChange: (v: string) => void;
+  onBlur?: () => void;
   placeholder?: string;
   invalid?: boolean;
 }) {
+  const ref = useRef<HTMLInputElement>(null);
+  // Digits to the left of the cursor after an edit, so regrouping (5,500 → 55,000) can't move it.
+  const caret = useRef<number | null>(null);
+  const shown = value && Number(value).toLocaleString('en-IN');
+  useLayoutEffect(() => {
+    if (caret.current == null || !ref.current) return;
+    let at = 0;
+    for (let digits = 0; digits < caret.current && at < shown.length; at++) if (/\d/.test(shown[at]!)) digits++;
+    ref.current.setSelectionRange(at, at);
+    caret.current = null;
+  });
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-lg font-bold text-navy">₹</span>
+      <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-semibold text-app-ink" aria-hidden>₹</span>
       <input
         id={id}
         inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ''))}
+        autoComplete="off"
+        ref={ref}
+        value={shown}
+        onBlur={onBlur}
+        onChange={(e) => {
+          const left = e.target.value.slice(0, e.target.selectionStart ?? undefined);
+          caret.current = left.replace(/\D/g, '').length;
+          onChange(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 7));
+        }}
         placeholder={placeholder}
         aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? errorId(id) : undefined}
-        className={`${inputClass} pl-10 font-display text-lg font-bold ${invalid ? '!ring-2 !ring-destructive' : ''}`}
+        aria-describedby={describedBy(id)}
+        className={`${inputClass} pl-9 text-lg font-semibold placeholder:font-normal`}
       />
     </div>
   );
 }
 
-export function TypePicker({
-  value,
-  onChange,
-}: {
-  value: PropertyType;
-  onChange: (v: PropertyType) => void;
-}) {
-  const options = [
-    { v: 'room' as const, label: 'A room', body: 'A private room in a house or flat. Kitchen and other spaces may be shared.', icon: Home },
-    { v: 'flat' as const, label: 'A whole flat', body: 'A complete apartment the renter has to themselves — 1RK, 1BHK or larger.', icon: Building2 },
-    { v: 'pg' as const, label: 'A PG', body: 'Paying-guest beds — single, double or triple sharing, often with meals.', icon: Users },
-  ];
+const TYPES = [
+  { v: 'room' as const, label: 'A room', body: 'One private room in a house or flat. The kitchen or bathroom may be shared.', Art: RoomIllustration },
+  { v: 'flat' as const, label: 'A whole flat', body: 'A complete home for the renter: 1RK, 1BHK or larger.', Art: FlatIllustration },
+  { v: 'pg' as const, label: 'A PG', body: 'Beds for paying guests, single or shared. Rent is per person.', Art: PgIllustration },
+];
+
+export function TypePicker({ value, onChange, invalid = false }: { value: PropertyType | null; onChange: (v: PropertyType) => void; invalid?: boolean }) {
   return (
-    <div role="radiogroup" aria-label="Property type" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {options.map((o) => {
-        const active = value === o.v;
-        return (
-          <button
-            key={o.v}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(o.v)}
-            className={`press relative flex gap-4 rounded-2xl p-5 text-left ring-inset transition sm:flex-col ${
-              active ? 'bg-primary-light ring-2 ring-primary' : 'bg-white ring-1 ring-hairline hover:ring-ink/30'
-            }`}
-          >
-            <span className={`inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${active ? 'bg-primary text-white' : 'bg-cream-deep text-navy'}`}>
-              <o.icon size={24} aria-hidden />
-            </span>
-            <span className="pr-6 sm:pr-0">
-              <span className="block font-display text-lg font-bold text-navy">{o.label}</span>
-              <span className="mt-1 block text-sm leading-5 text-muted">{o.body}</span>
-            </span>
-            <span
-              className={`absolute right-4 top-4 inline-flex h-6 w-6 items-center justify-center rounded-full ring-inset ${active ? 'bg-primary text-white' : 'ring-2 ring-hairline'}`}
-              aria-hidden
-            >
-              {active && <Check size={14} strokeWidth={3} />}
-            </span>
-          </button>
-        );
-      })}
+    <div role="radiogroup" aria-label="Property type" aria-invalid={invalid || undefined} aria-describedby={errorId('type')} className="grid grid-cols-1 gap-3">
+      {TYPES.map(({ v, label, body, Art }, i) => (
+        <label
+          key={v}
+          className={`flex cursor-pointer items-center gap-4 rounded-2xl border p-4 transition-[border-color,box-shadow,background-color] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-app-ink has-[:focus-visible]:ring-offset-2 sm:gap-5 sm:p-5 ${
+            value === v ? 'border-app-ink bg-app-subtle shadow-[inset_0_0_0_1px_#222]' : 'border-app-border hover:border-app-ink'
+          }`}
+        >
+          <input id={i === 0 ? 'type' : undefined} type="radio" name="property-type" value={v} checked={value === v} onChange={() => onChange(v)} className="sr-only" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-lg font-semibold text-app-ink">{label}</span>
+            <span className="mt-0.5 block text-[15px] leading-[22px] text-app-muted">{body}</span>
+          </span>
+          <Art className="size-14 shrink-0 sm:size-16" />
+        </label>
+      ))}
     </div>
   );
 }
 
+export const choiceClass = (on: boolean) =>
+  `inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[15px] text-app-ink outline-none transition-[border-color,box-shadow,background-color] focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-1 ${
+    on ? 'border-app-ink bg-app-subtle font-semibold shadow-[inset_0_0_0_1px_#222]' : 'border-app-border bg-white hover:border-app-ink'
+  }`;
+
 export function AmenityPicker({
   value,
   onToggle,
+  hidden = [],
 }: {
   value: string[];
+  /** Amenities already answered elsewhere on the form. */
+  hidden?: string[];
   onToggle: (key: string) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      {AMENITIES.map((key) => {
+      {AMENITIES.filter((key) => !hidden.includes(key)).map((key) => {
         const Icon = amenityIcon(key);
         const active = value.includes(key);
         return (
@@ -143,17 +157,15 @@ export function AmenityPicker({
             type="button"
             aria-pressed={active}
             onClick={() => onToggle(key)}
-            className={`press relative flex flex-col items-start gap-4 rounded-2xl p-4 text-left ring-inset transition ${
-              active ? 'bg-primary-light ring-2 ring-primary' : 'bg-white ring-1 ring-hairline hover:ring-ink/30'
+            className={`relative flex min-h-[104px] flex-col items-start justify-between gap-4 rounded-2xl border p-4 text-left outline-none transition-[border-color,box-shadow,background-color] focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-2 ${
+              active ? 'border-app-ink bg-app-subtle shadow-[inset_0_0_0_1px_#222]' : 'border-app-border bg-white hover:border-app-ink'
             }`}
           >
-            <span className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${active ? 'bg-primary text-white' : 'bg-cream-deep text-navy'}`}>
-              <Icon size={21} aria-hidden />
-            </span>
-            <span className="font-semibold text-navy">{amenityLabel(key)}</span>
+            <Icon size={26} strokeWidth={1.5} className="text-app-ink" aria-hidden />
+            <span className="text-[15px] font-semibold text-app-ink">{amenityLabel(key)}</span>
             {active && (
-              <span className="absolute right-3 top-3 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-white" aria-hidden>
-                <Check size={14} strokeWidth={3} />
+              <span className="absolute right-3 top-3 inline-flex size-5 items-center justify-center rounded-full bg-app-ink text-white" aria-hidden>
+                <Check size={12} strokeWidth={3} />
               </span>
             )}
           </button>
@@ -175,7 +187,7 @@ export function InstitutionPicker({
 }) {
   if (!institutions?.length) return null;
   return (
-    <Field label="Nearby colleges and schools" hint="Renters can filter by these. Only tag places that are genuinely close.">
+    <Field label="Nearby colleges and schools" optional hint="Renters can filter by these. Choose only places that are really close.">
       <div className="flex flex-wrap gap-2">
         {institutions.map((inst) => {
           const active = value.includes(inst.id);
@@ -185,9 +197,7 @@ export function InstitutionPicker({
               type="button"
               aria-pressed={active}
               onClick={() => onToggle(inst.id)}
-              className={`press inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-semibold ring-1 ring-inset ${
-                active ? 'bg-navy text-white ring-navy' : 'bg-white text-ink ring-hairline hover:ring-ink/30'
-              }`}
+              className={choiceClass(active)}
             >
               <GraduationCap size={15} aria-hidden /> {inst.name}
             </button>
@@ -221,16 +231,16 @@ export function pgPayload(d: PgDraft) {
     pgSharing: d.sharing,
     pgFoodIncluded: d.food,
     pgBathroom: d.bathroom,
-    pgBedsAvailable: Number.isFinite(beds) && beds >= 0 ? Math.min(beds, 200) : null,
+    pgBedsAvailable: Number.isFinite(beds) && beds >= 0 ? Math.min(beds, MAX_BEDS) : null,
   };
 }
 
 function ChoiceRow<T extends string | boolean>({ label, options, value, onChange }: { label: string; options: { v: T; label: string }[]; value: T | null; onChange: (v: T | null) => void }) {
   return (
     <fieldset>
-      <legend className="mb-2 flex items-baseline gap-2 font-semibold text-navy">
+      <legend className="mb-3 flex items-baseline gap-2 text-base font-semibold text-app-ink">
         {label}
-        <span className="text-sm font-normal text-muted">Optional</span>
+        <span className="text-sm font-normal text-app-muted">Optional</span>
       </legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => {
@@ -241,11 +251,8 @@ function ChoiceRow<T extends string | boolean>({ label, options, value, onChange
               type="button"
               aria-pressed={on}
               onClick={() => onChange(on ? null : o.v)}
-              className={`press inline-flex h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ring-inset transition ${
-                on ? 'bg-primary-light text-navy ring-2 ring-primary' : 'bg-white text-navy ring-1 ring-hairline hover:ring-ink/30'
-              }`}
+              className={choiceClass(on)}
             >
-              {on && <Check size={14} strokeWidth={3} className="text-primary" aria-hidden />}
               {o.label}
             </button>
           );
@@ -255,20 +262,22 @@ function ChoiceRow<T extends string | boolean>({ label, options, value, onChange
   );
 }
 
-export function PgDetailsFields({ value, onChange }: { value: PgDraft; onChange: (next: PgDraft) => void }) {
+export const MAX_BEDS = 200;
+
+export function PgDetailsFields({ value, onChange, bedsError }: { value: PgDraft; onChange: (next: PgDraft) => void; bedsError?: string | null }) {
   const set = <K extends keyof PgDraft>(k: K) => (v: PgDraft[K]) => onChange({ ...value, [k]: v });
   return (
-    <div className="space-y-6 rounded-2xl bg-cream-deep/60 p-5 sm:p-6">
+    <div className="space-y-7">
       <div>
-        <p className="font-display text-lg font-bold text-navy">PG details</p>
-        <p className="mt-1 text-sm text-muted">All optional — add only what you’re sure of. Renters see exactly what you fill in.</p>
+        <p className="text-lg font-semibold text-app-ink">About the PG</p>
+        <p className="mt-1 text-sm text-app-muted">Renters compare PGs by these, so answer what you can. Tap again to clear an answer.</p>
       </div>
       <ChoiceRow<PgSharing>
         label="Sharing"
         value={value.sharing}
         onChange={set('sharing')}
         options={[
-          { v: 'single', label: 'Single' },
+          { v: 'single', label: 'Single occupancy' },
           { v: 'double', label: 'Double sharing' },
           { v: 'triple', label: 'Triple sharing' },
         ]}
@@ -291,13 +300,16 @@ export function PgDetailsFields({ value, onChange }: { value: PgDraft; onChange:
           { v: 'shared', label: 'Shared' },
         ]}
       />
-      <Field label="Beds available now" htmlFor="pg-beds" optional hint="How many beds of this sharing type are free.">
+      <Field label="Beds available now" htmlFor="pg-beds" optional hint="How many beds are free. Enter 0 if it’s full." error={bedsError}>
         <input
           id="pg-beds"
           inputMode="numeric"
+          autoComplete="off"
           value={value.beds}
           onChange={(e) => onChange({ ...value, beds: e.target.value.replace(/[^\d]/g, '').slice(0, 3) })}
           placeholder="e.g. 2"
+          aria-invalid={!!bedsError || undefined}
+          aria-describedby={describedBy('pg-beds')}
           className={`${inputClass} sm:max-w-[160px]`}
         />
       </Field>

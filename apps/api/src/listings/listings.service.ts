@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, type PgSharing } from '@prisma/client';
+import { Prisma, type ListingStatus, type PgSharing } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeocodingService } from '../geocoding/geocoding.service';
 import { Clock } from '../common/clock';
@@ -138,9 +138,35 @@ export class ListingsService {
       // Archived (owner-deleted) listings are not shown to their owner any more.
       where: { ownerId, deletedAt: null },
       orderBy: { updatedAt: 'desc' },
-      select: OWNER_LISTING_SELECT,
+      select: { ...OWNER_LISTING_SELECT, pausedAt: true },
     });
-    return rows.map(presentListing);
+    const notes = await this.ownerNotes(rows);
+    return rows.map(({ pausedAt: _pausedAt, ...row }) => ({ ...presentListing(row), ...notes(row.id) }));
+  }
+
+  // What GHOR has already told the owner about their listing (the same facts notifyOwner()
+  // sends): that it is paused, and the message a reviewer wrote *for the owner* when it was
+  // turned down. Never the pause or hold reason, reason codes, internal note or reviewer.
+  private async ownerNotes(rows: { id: string; status: ListingStatus; pausedAt: Date | null }[]) {
+    const rejected = rows.filter((r) => r.status === 'rejected').map((r) => r.id);
+    const decisions = rejected.length
+      ? await this.prisma.moderationDecision.findMany({
+          where: {
+            listingId: { in: rejected },
+            decision: { in: ['reject', 'request_changes', 'post_review_reject'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          distinct: ['listingId'],
+          select: { listingId: true, ownerMessage: true, createdAt: true },
+        })
+      : [];
+    return (id: string) => {
+      const d = decisions.find((x) => x.listingId === id);
+      return {
+        paused: rows.some((r) => r.id === id && r.status === 'approved' && r.pausedAt !== null),
+        feedback: d ? { message: d.ownerMessage?.trim() || null, at: d.createdAt } : null,
+      };
+    };
   }
 
   // `staff` = the caller may review listings (an active admin_users row with
@@ -170,7 +196,8 @@ export class ListingsService {
       // The owner's own detail uses the owner shape (no phone round-trip to themselves).
       const { owner, ...rest } = listing;
       const { phone: _phone, ...ownerCard } = owner;
-      return presentListing({ ...rest, owner: ownerCard });
+      const notes = await this.ownerNotes([{ id, status: rest.status, pausedAt }]);
+      return { ...presentListing({ ...rest, owner: ownerCard }), ...notes(id) };
     }
     // Fire-and-forget — trust signal ("X people viewed this today", root CLAUDE.md §2).
     // An owner viewing their own listing doesn't count as a view.
@@ -611,7 +638,8 @@ export class ListingsService {
       deposit: dto.deposit,
       locality: dto.locality,
       city: dto.city,
-      availableFrom: dto.availableFrom ? new Date(dto.availableFrom) : undefined,
+      // null clears the date; undefined leaves it alone.
+      availableFrom: dto.availableFrom ? new Date(dto.availableFrom) : dto.availableFrom,
       amenities: dto.amenities !== undefined ? (dto.amenities as Prisma.InputJsonValue) : undefined,
       ...pgDetails(dto, dto.propertyType ?? listing.propertyType),
     };
@@ -724,10 +752,10 @@ export class ListingsService {
       next !== undefined && next !== current;
     if (
       differs(dto.title, listing.title) ||
-      differs(dto.description, listing.description ?? undefined) ||
+      differs(dto.description, listing.description) ||
       differs(dto.propertyType, listing.propertyType) ||
       differs(dto.rent, listing.rent) ||
-      differs(dto.deposit, listing.deposit ?? undefined) ||
+      differs(dto.deposit, listing.deposit) ||
       differs(dto.locality, listing.locality) ||
       differs(dto.city, listing.city) ||
       differs(dto.pgSharing, listing.pgSharing) ||
@@ -738,7 +766,9 @@ export class ListingsService {
       return true;
     }
     if (dto.availableFrom !== undefined) {
-      const next = new Date(dto.availableFrom).toISOString().slice(0, 10);
+      const next = dto.availableFrom
+        ? new Date(dto.availableFrom).toISOString().slice(0, 10)
+        : undefined;
       const current = listing.availableFrom?.toISOString().slice(0, 10);
       if (next !== current) return true;
     }

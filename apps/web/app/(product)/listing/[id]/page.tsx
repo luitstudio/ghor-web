@@ -215,10 +215,11 @@ export default function ListingDetailPage() {
   const ownerBanner: Record<string, { tone: string; icon: typeof Clock; title: string; body: string } | undefined> = {
     draft: { tone: 'bg-white ring-1 ring-inset ring-navy/10 text-body', icon: Pencil, title: 'Draft — only you can see this', body: 'Add at least 3 photos, then submit it for review.' },
     pending: { tone: 'bg-warning-pale text-warning-deep', icon: Clock, title: 'In review', body: 'We check every listing before it goes live. You’ll get a notification when it’s approved.' },
-    rejected: { tone: 'bg-destructive-pale text-destructive-pressed', icon: XCircle, title: 'Needs changes', body: 'This listing wasn’t approved. Edit the details, then resubmit it for review.' },
+    rejected: { tone: 'bg-destructive-pale text-destructive-pressed', icon: XCircle, title: 'Needs changes', body: listing.feedback?.message ? `Message from GHOR: ${listing.feedback.message}` : 'This listing wasn’t approved. Edit the details, then resubmit it for review.' },
     rented: { tone: 'bg-navy text-white', icon: Check, title: 'Marked as rented', body: 'It’s hidden from search. Mark it available again when the room frees up.' },
   };
-  const banner = isOwner ? ownerBanner[listing.status] : undefined;
+  const hidden = { tone: 'bg-warning-pale text-warning-deep', icon: Clock, title: 'Temporarily hidden', body: 'GHOR has hidden this from renters while we check it. We’ll notify you when that changes.' };
+  const banner = !isOwner ? undefined : listing.paused ? hidden : ownerBanner[listing.status];
 
   const kind = kindLabel(listing.propertyType);
   const approval = listing.status === 'approved' ? approvalInfo(listing) : null;

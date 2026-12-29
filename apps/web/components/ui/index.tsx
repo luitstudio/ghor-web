@@ -166,7 +166,7 @@ export type ListingStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'ren
 const STATUS: Record<ListingStatus, { tone: keyof typeof BADGE_TONES; label: string; icon: Icon }> = {
   draft: { tone: 'neutral', label: 'Draft', icon: FileEdit },
   pending: { tone: 'warning', label: 'In review', icon: Clock },
-  approved: { tone: 'success', label: 'Live', icon: ShieldCheck },
+  approved: { tone: 'success', label: 'Published', icon: ShieldCheck },
   rejected: { tone: 'danger', label: 'Needs changes', icon: XCircle },
   rented: { tone: 'navy', label: 'Rented', icon: Home },
 };

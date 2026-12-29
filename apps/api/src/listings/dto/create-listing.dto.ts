@@ -81,7 +81,7 @@ export class CreateListingDto {
   @IsOptional()
   @IsString()
   @MaxLength(4000)
-  description?: string;
+  description?: string | null; // null clears it (as for deposit and availableFrom)
 
   // 'pg' added 2026-12-23. For a PG, `rent` is per person per month.
   @IsIn(['room', 'flat', 'pg'])
@@ -115,7 +115,7 @@ export class CreateListingDto {
   @IsOptional()
   @IsInt()
   @Min(0)
-  deposit?: number;
+  deposit?: number | null;
 
   // Trimmed before validation (so "   " fails IsNotEmpty) — "Jalukbari " and "Jalukbari"
   // must be the same place for similar-listings matching. Inherited by UpdateListingDto.
@@ -133,7 +133,7 @@ export class CreateListingDto {
 
   @IsOptional()
   @IsISO8601()
-  availableFrom?: string;
+  availableFrom?: string | null;
 
   // Flexible flags (e.g. { wifi: true, parking: true }) — root CLAUDE.md §6, no fixed shape.
   @IsOptional()

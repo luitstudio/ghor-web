@@ -1,5 +1,24 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: My listings.** Rows with separators instead of cards, a filter per status, and the actions each status allows.
+> - `features/listings/ownerStatus.ts` names the statuses for owners: Published, In review, Needs changes, Draft, Rented. The filter is in the URL (`?status=in-review`). `StatusBadge` now says "Published" too (was "Live").
+> - Actions: submit, continue draft, edit and resubmit, mark as rented (with Undo), relist, view, delete. All use the existing endpoints; the API decides what is allowed.
+> - Relisting publishes at once, without another review. Editing a published or rented listing sends it back to review.
+> - The reviewer's message to the owner shows on the row, the listing page and the edit page. A listing GHOR has paused shows as "Temporarily hidden".
+> - A listing kept only on this device appears as "Unfinished". A saved draft with newer changes here continues in the wizard, not on the edit page.
+> - Views and enquiries come from `GET /listings/:id/insights`, one request per row. Consider a batch endpoint if owners have many listings.
+> - Needs the matching `apps/api` for the message and "Temporarily hidden"; an older API just omits them.
+
+> **2026-12-29: Listing creation.** `/listing/new` has seven steps: type, location, details, rent and deposit, amenities, photos, preview.
+> - `features/listings/create/draft.ts` holds the steps, validation, request body and the copy kept on the device. That copy is per account (`ghor.newListingDraft.v2.<ownerId>`); the old shared v1 copy is adopted once, then removed.
+> - The step is in the URL (`?step=`), so browser Back goes back a step. A step can't be opened before the ones it depends on are valid.
+> - Nothing is preselected. A PG asks for rent per person; switching between PG and room or flat clears the rent and deposit. A PG that states its bathroom isn't asked about "Attached bath" again.
+> - Creating isn't idempotent on the API. The wizard remembers the draft it created and updates it, and after an unanswered request it looks for that draft before creating another.
+> - `ListingPreview.tsx` mirrors `listing/[id]/page.tsx`; change both together. `ListingOutcome.tsx` shows the status the API returned, never an assumed one.
+> - Shared with the edit page: `ListingFormFields.tsx` and `PhotoUploader.tsx`. A page with a fixed action bar sets `data-bottom-bar`, so toasts sit above it.
+> - **Not verified:** a real Cloudinary upload (no local credentials). Submission was tested with the upload stubbed in the browser.
+> - **Deploy `apps/api` first**: an older API ignores or rejects clearing the description, deposit or date.
+
 > **2026-12-29: Search and discovery.** Better matching, more filters, true totals, and results that live in the URL.
 > - `browseState.ts` is the only code that reads or writes the marketplace query string. `BrowseScreen` keeps no filter state of its own; every search or filter change is one history entry. New parameters: `available`, `near`, `sharing`, `meals`, `bath`, `beds`. Malformed values are ignored.
 > - `searchTerms.ts` (localities, other spellings, typed property types) is an exact copy of `apps/api/src/listings/search-terms.ts`. Edit both; an API unit test fails if they differ.

@@ -62,6 +62,11 @@ export type Listing = {
   images: ListingImage[];
   institutions: ListingInstitutionTag[];
   owner: ListingOwner;
+  // Only on the owner's own listings (GET /listings/mine and their own detail).
+  /** Hidden by GHOR while it's checked, although `status` still says approved. */
+  paused?: boolean;
+  /** The latest review that turned it down. `message` is what the reviewer wrote to the owner. */
+  feedback?: { message: string | null; at: string } | null;
 };
 
 export type BrowseFilters = {
@@ -173,13 +178,13 @@ export async function getSimilarListings(id: string) {
 
 export type CreateListingInput = {
   title: string;
-  description?: string;
+  description?: string | null;
   propertyType: PropertyType;
   rent: number;
-  deposit?: number;
+  deposit?: number | null;
   locality: string;
   city?: string;
-  availableFrom?: string;
+  availableFrom?: string | null;
   amenities?: Record<string, boolean>;
   images?: { cloudinaryUrl: string; position: number }[];
   institutionIds?: string[];

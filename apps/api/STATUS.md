@@ -1,5 +1,11 @@
 # GHOR API — Build Status
 
+> **2026-12-29: Owner notes on listings.** `GET /listings/mine`, and `GET /listings/:id` for its owner, add two read-only fields. No migration.
+> - `paused`: GHOR has hidden an approved listing. `feedback`: `{ message, at }` from the latest rejection or change request, for rejected listings.
+> - Both repeat what the owner was already notified of. Pause and hold reasons, reason codes, internal notes and reviewers are never included. Tests: `owner-notes.spec.ts`.
+
+> **2026-12-29: Clearing optional listing fields.** `PATCH /listings/:id` accepts `null` for `description`, `deposit` and `availableFrom`, which clears them. Before, emptying one was silently ignored. Clearing one on a live listing counts as a content change, so it returns to review. No migration.
+
 > **2026-12-29: Search and browse filters.** No migration, no new extension. All changes are additive.
 > - `q` is parsed by `listings/search-terms.ts`: property types, known localities in any spelling or with a small typo, amenities, and other words, which must all match the title, locality, description or a linked institution. A named locality matches the locality and title only, not a passing mention in a description.
 > - `GET /listings` and `/listings/map` accept `availableBy`, `pgSharing`, `pgFood`, `pgBathroom` and `pgBeds`. Both use `buildBrowseWhere`, so they always agree.

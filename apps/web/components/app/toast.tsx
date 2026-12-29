@@ -98,7 +98,7 @@ export function AppToastProvider({ children }: { children: ReactNode }) {
         className={cx(
           'ghor-app pointer-events-none fixed inset-x-0 z-[90] flex flex-col items-center gap-2 px-3',
           'top-[calc(env(safe-area-inset-top)+76px)]',
-          'md:inset-x-auto md:bottom-[max(1.5rem,env(safe-area-inset-bottom))] md:right-6 md:top-auto md:items-end md:px-0',
+          'md:inset-x-auto md:bottom-[max(1.5rem,env(safe-area-inset-bottom),var(--app-bottom-bar,0px))] md:right-6 md:top-auto md:items-end md:px-0',
         )}
       >
         {/* A polite live region that is always in the DOM, so additions are announced. */}

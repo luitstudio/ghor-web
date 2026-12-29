@@ -110,6 +110,11 @@ h4 {
 
 /* Map rent pins (features/listings/components/ListingsMap.tsx) — DESIGN.md map-pin /
    map-pin-active. Plain CSS because Leaflet divIcon HTML lives outside React. */
+/* A page with its own fixed action bar: toasts sit above it, never over its buttons. */
+:root:has([data-bottom-bar]) {
+  --app-bottom-bar: 6rem;
+}
+
 /* Consumer pass: white rent pills (Airbnb-style), ink when active. --dx/--dy spread pins
    that share one approximate locality point, purely for display. */
 .ghor-pin {

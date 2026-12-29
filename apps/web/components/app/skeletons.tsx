@@ -147,42 +147,35 @@ export function OwnerProfileSkeleton() {
 
 // ---------------------------------------------------------------- My listings
 
-export function MyListingsCardsSkeleton() {
+export function MyListingsRowsSkeleton() {
   return (
-    <>
-      <div className="mt-10 flex gap-5 border-b border-navy/[0.08] pb-3">
-        {['w-10', 'w-14', 'w-[72px]'].map((w) => (
-          <Skeleton key={w} className={cx('h-6 rounded-full', w)} />
+    <div aria-hidden>
+      <div className="mt-6 flex gap-2 overflow-hidden py-1">
+        {['w-16', 'w-32', 'w-28'].map((w) => (
+          <Skeleton key={w} className={cx('h-11 shrink-0 !rounded-full', w)} />
         ))}
       </div>
-      <div className="mt-6 space-y-4">
+      <div className="mt-3 divide-y divide-app-border-soft">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="grid overflow-hidden rounded-2xl bg-white ring-1 ring-inset ring-navy/[0.08] sm:grid-cols-[280px_minmax(0,1fr)]">
-            <Skeleton className="aspect-[16/10] rounded-none sm:aspect-auto sm:min-h-[210px]" />
-            <div className="space-y-3 p-5 sm:p-6">
-              <div className="flex justify-between gap-4">
-                <Skeleton className="h-6 w-1/2" />
-                <Skeleton className="h-6 w-20" />
-              </div>
+          <div key={i} className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-4 py-7 sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-x-7 sm:py-8">
+            <Skeleton className="aspect-square rounded-xl sm:aspect-[4/3]" />
+            <div className="space-y-3">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-5 w-3/4" />
               <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-4 w-2/3" />
-              <div className="flex gap-2 pt-4">
-                <Skeleton className="h-8 w-28 rounded-full" />
-                <Skeleton className="h-8 w-16 rounded-full" />
-                <Skeleton className="h-8 w-20 rounded-full" />
-              </div>
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="hidden h-11 w-64 rounded-lg sm:block" />
             </div>
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
-function PageHeaderSkeleton({ kicker = false }: { kicker?: boolean }) {
+function PageHeaderSkeleton() {
   return (
     <div className="space-y-2">
-      {kicker && <Skeleton className="h-4 w-24" />}
       <Skeleton className="h-9 w-48" />
       <Skeleton className="h-5 w-72 max-w-full" />
     </div>
@@ -191,9 +184,12 @@ function PageHeaderSkeleton({ kicker = false }: { kicker?: boolean }) {
 
 export function MyListingsPageSkeleton() {
   return (
-    <LoadingRegion label="Loading your listings" className="mx-auto max-w-6xl px-4 pb-20 pt-8 sm:px-6 sm:pt-12 lg:px-8">
-      <PageHeaderSkeleton kicker />
-      <MyListingsCardsSkeleton />
+    <LoadingRegion label="Loading your listings" className="mx-auto max-w-[1000px] px-5 pb-28 pt-8 sm:px-6 md:px-10 md:pb-24 md:pt-12">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="h-12 w-[168px] rounded-lg" />
+      </div>
+      <MyListingsRowsSkeleton />
     </LoadingRegion>
   );
 }
@@ -203,29 +199,24 @@ export function MyListingsPageSkeleton() {
 export function ListingFormSkeleton({ wizard = false }: { wizard?: boolean }) {
   if (wizard) {
     return (
-      <LoadingRegion label="Loading listing form" className="mx-auto max-w-7xl px-4 pb-36 pt-5 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between">
-          <Skeleton className="h-10 w-20 rounded-full" />
-          <Skeleton className="h-4 w-40" />
-        </div>
-        <div className="mt-6 grid grid-cols-1 gap-10 lg:mt-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-14">
+      <LoadingRegion label="Loading listing form" className="mx-auto max-w-[1180px] px-5 pb-36 pt-4 sm:px-6 md:px-10 md:pt-6">
+        <Skeleton className="h-11 w-20 rounded-full" />
+        <Skeleton className="mt-3 h-8 w-full lg:hidden" />
+        <div className="mt-8 grid grid-cols-1 gap-12 lg:mt-10 lg:grid-cols-[200px_minmax(0,600px)] xl:gap-14">
           <div className="hidden space-y-5 lg:block">
-            {Array.from({ length: 6 }, (_, i) => (
+            {Array.from({ length: 7 }, (_, i) => (
               <div key={i} className="flex items-center gap-3">
-                <Skeleton className="size-8 rounded-full" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-3 w-32" />
-                </div>
+                <Skeleton className="size-6 rounded-full" />
+                <Skeleton className="h-4 w-28" />
               </div>
             ))}
           </div>
-          <div className="space-y-5">
-            <Skeleton className="h-9 w-64" />
-            <Skeleton className="h-5 w-80 max-w-full" />
+          <div className="space-y-3">
+            <Skeleton className="h-9 w-72 max-w-full" />
+            <Skeleton className="!mb-8 h-5 w-80 max-w-full" />
             <Skeleton className="h-24 rounded-2xl" />
-            <Skeleton className="h-12 rounded-xl" />
-            <Skeleton className="h-12 rounded-xl" />
+            <Skeleton className="h-24 rounded-2xl" />
+            <Skeleton className="h-24 rounded-2xl" />
           </div>
         </div>
       </LoadingRegion>

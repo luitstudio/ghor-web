@@ -23,7 +23,7 @@ import {
 } from '@/features/listings/components/ListingFormFields';
 import { Button, buttonClass, cx, formatRent } from '@/components/ui';
 import { useAppToast } from '@/components/app/toast';
-import { ErrorState, StatusPage } from '@/components/app/states';
+import { ErrorState, InlineAlert, StatusPage } from '@/components/app/states';
 import { ListingFormSkeleton } from '@/components/app/skeletons';
 import { appButton } from '@/components/app/ui';
 import { friendlyError } from '@/lib/errors';
@@ -151,12 +151,13 @@ function EditForm({ listing }: { listing: Listing }) {
     }
     setSaving(submit ? 'submit' : 'save');
     try {
-      await updateListing.mutateAsync({
+      const saved = await updateListing.mutateAsync({
         title: title.trim(),
-        description: description.trim() || undefined,
+        // null clears a value that was removed.
+        description: description.trim() || null,
         rent: Number(rent),
-        deposit: deposit ? Number(deposit) : undefined,
-        availableFrom: availableFrom || undefined,
+        deposit: deposit ? Number(deposit) : null,
+        availableFrom: availableFrom || null,
         locality: locality.trim(),
         amenities: Object.fromEntries(amenities.map((a) => [a, true])),
         institutionIds,
@@ -164,7 +165,9 @@ function EditForm({ listing }: { listing: Listing }) {
         ...(photosChanged ? { images: uploads.doneUrls.map((cloudinaryUrl, position) => ({ cloudinaryUrl, position })) } : {}),
         ...(submit ? { status: 'pending' as const } : {}),
       });
-      toast.success(submit ? 'Submitted for review — we’ll notify you when it’s live.' : liveListing ? 'Saved — sent back for a quick review.' : 'Changes saved');
+      // What GHOR decided, not what was asked: saving without a change keeps it published.
+      const review = saved.status === 'pending' && listing.status !== 'pending';
+      toast.success(submit ? 'Submitted for review. We’ll notify you when it’s published.' : review ? 'Saved and sent for review' : 'Changes saved');
       router.push(`/listing/${listing.id}`);
     } catch (e: unknown) {
       setError(friendlyError(e, 'We couldn’t save your changes. Your edits are still here — please try again.'));
@@ -192,6 +195,11 @@ function EditForm({ listing }: { listing: Listing }) {
           </p>
         </div>
       )}
+      {listing.status === 'rejected' && listing.feedback?.message && (
+        <InlineAlert tone="warning" className="mt-5" title="Message from GHOR">
+          <span className="whitespace-pre-line break-words">{listing.feedback.message}</span>
+        </InlineAlert>
+      )}
       {canSubmit && !photosReady && (
         <div className="mt-5 flex items-start gap-3 rounded-xl bg-primary-light p-4 text-navy">
           <ImageIcon size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden />
@@ -211,13 +219,13 @@ function EditForm({ listing }: { listing: Listing }) {
         <section className={cx(section, 'space-y-6')}>
           <h2 className={h2}>Basics</h2>
           <Field label="Listing title" htmlFor="title" error={err('title')}>
-            <input id="title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!err('title') || undefined} aria-describedby={err('title') ? errorId('title') : undefined} className={cx(inputClass, err('title') && '!ring-2 !ring-destructive')} />
+            <input id="title" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!err('title') || undefined} aria-describedby={err('title') ? errorId('title') : undefined} className={inputClass} />
           </Field>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field label={isPg ? 'Monthly rent per person' : 'Monthly rent'} htmlFor="rent" error={err('rent')} hint="Between ₹500 and ₹2,00,000">
               <RupeeInput id="rent" value={rent} onChange={setRent} invalid={!!err('rent')} />
             </Field>
-            <Field label="Security deposit" htmlFor="deposit" optional error={err('deposit')}>
+            <Field label="Security deposit" htmlFor="deposit" optional error={err('deposit')} hint="Leave empty if there isn’t one.">
               <RupeeInput id="deposit" value={deposit} onChange={setDeposit} invalid={!!err('deposit')} />
             </Field>
           </div>
@@ -230,7 +238,7 @@ function EditForm({ listing }: { listing: Listing }) {
         <section className={cx(section, 'space-y-6')}>
           <h2 className={h2}>Location</h2>
           <Field label="Locality" htmlFor="locality" error={err('locality')} hint="Renters see an approximate area, never your exact address.">
-            <input id="locality" value={locality} maxLength={100} onChange={(e) => setLocality(e.target.value)} aria-invalid={!!err('locality') || undefined} aria-describedby={err('locality') ? errorId('locality') : undefined} className={cx(inputClass, err('locality') && '!ring-2 !ring-destructive')} />
+            <input id="locality" value={locality} maxLength={100} onChange={(e) => setLocality(e.target.value)} aria-invalid={!!err('locality') || undefined} aria-describedby={err('locality') ? errorId('locality') : undefined} className={inputClass} />
           </Field>
           <InstitutionPicker institutions={institutions} value={institutionIds} onToggle={toggle(setInstitutionIds)} />
         </section>

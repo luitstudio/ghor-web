@@ -145,5 +145,5 @@ export function useUploadsAvailable() {
     staleTime: 10 * 60 * 1000,
     retry: false,
   });
-  return { unavailable: q.data === false, checking: q.isLoading };
+  return { unavailable: q.data === false, checking: q.isFetching, recheck: () => q.refetch().then((r) => r.data === true) };
 }

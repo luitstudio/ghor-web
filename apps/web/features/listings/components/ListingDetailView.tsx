@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Bath, BadgeCheck, BedDouble, BedSingle, Building2, CalendarDays, IndianRupee, ShieldCheck, Users, UtensilsCrossed, Wallet, Zap, type LucideIcon } from 'lucide-react';
+import { Bath, BadgeCheck, BedSingle, ShieldCheck, Users, UtensilsCrossed, Zap, type LucideIcon } from 'lucide-react';
 import type { PropertyType } from '../api';
-import { kindDescription, kindLabel, pgFacts, rentUnit } from '../propertyTypes';
+import { kindLabel, pgFacts, rentUnit } from '../propertyTypes';
 import type { ApprovalInfo } from '../approval';
 import { amenityIcon, amenityLabel } from '../amenities';
 import { cx, formatRent } from '@/components/ui';
@@ -74,41 +74,6 @@ export function ListingHeadline({
         </div>
       )}
     </div>
-  );
-}
-
-export function KeyFacts({
-  propertyType,
-  rent,
-  deposit,
-  availableFrom,
-  columns = 4,
-}: {
-  propertyType: PropertyType;
-  rent: number;
-  deposit: number | null | undefined;
-  availableFrom: string | null | undefined;
-  /** 2 in narrow containers (the create-listing preview). */
-  columns?: 2 | 4;
-}) {
-  const facts = [
-    { icon: propertyType === 'room' ? BedDouble : propertyType === 'pg' ? Users : Building2, label: 'Type', value: kindDescription(propertyType) },
-    { icon: IndianRupee, label: 'Rent', value: `${formatRent(rent)} ${rentUnit(propertyType)}` },
-    { icon: Wallet, label: 'Deposit', value: deposit != null ? formatRent(deposit) : 'Ask the owner' },
-    { icon: CalendarDays, label: 'Move-in', value: formatAvailable(availableFrom) ?? 'Ask the owner' },
-  ];
-  return (
-    <dl className={cx('mt-8 grid grid-cols-2 gap-x-6 gap-y-6 border-t border-app-border-soft pt-8', columns === 4 && 'sm:grid-cols-4')}>
-      {facts.map((f) => (
-        <div key={f.label} className="flex items-start gap-3.5">
-          <f.icon size={24} strokeWidth={1.5} className="mt-0.5 shrink-0 text-app-ink" aria-hidden />
-          <div className="min-w-0">
-            <dt className="text-sm text-app-muted">{f.label}</dt>
-            <dd className="text-base font-semibold text-app-ink">{f.value}</dd>
-          </div>
-        </div>
-      ))}
-    </dl>
   );
 }
 
