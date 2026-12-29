@@ -187,7 +187,7 @@ export function PropertyCard({
           </span>
         </div>
       )}
-      <SaveButton listingId={listing.id} title={listing.title} className="absolute right-0.5 top-0.5" />
+      <SaveButton listingId={listing.id} ownerId={listing.ownerId} title={listing.title} className="absolute right-0.5 top-0.5" />
     </div>
   );
 }
@@ -266,7 +266,7 @@ export function DiscoveryCard({ listing, showLocality = false, priority = false 
           )}
         </div>
       </Link>
-      <SaveButton listingId={listing.id} title={listing.title} className="absolute right-0 top-0" />
+      <SaveButton listingId={listing.id} ownerId={listing.ownerId} title={listing.title} className="absolute right-0 top-0" />
     </div>
   );
 }

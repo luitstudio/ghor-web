@@ -6,32 +6,20 @@ import { FlatIllustration, HomesIllustration, PgIllustration, RoomIllustration }
 import { useFocusTrap, useOverlayBehaviour } from '@/components/ui/overlay';
 import { cx } from '@/components/app/ui';
 import { AMENITIES, amenityIcon, amenityLabel } from '../amenities';
-import type { PopularLocality, PropertyType } from '../api';
+import type { PopularLocality } from '../api';
+import { NO_CRITERIA, NO_PG, SHARING, countFilters, toApiFilters, today, type Criteria } from '../browseState';
+import { useListingCount } from '../hooks';
+import { SHARING_LABEL } from '../propertyTypes';
 import { RentPicker } from './MarketplaceHeader';
 import { useInstitutions } from '@/features/institutions/hooks';
 
-export type ExtraFilters = {
-  rentMin?: number;
-  rentMax?: number;
-  amenities: string[];
-  institutionIds: string[];
-};
+const AREAS_SHOWN = 12;
+const COUNT_DELAY_MS = 250;
 
-export const EMPTY_FILTERS: ExtraFilters = { amenities: [], institutionIds: [] };
-
-/** Everything the Filters dialog edits. Property type and locality are shared with the search pill. */
-export type FiltersValue = { propertyType?: PropertyType; locality?: string; extra: ExtraFilters };
-
-export function countActiveFilters(f: ExtraFilters): number {
-  return (f.rentMin != null || f.rentMax != null ? 1 : 0) + f.amenities.length + f.institutionIds.length;
-}
-
-export { RENT_PRESETS } from '../searchOptions';
-
-// Filters, consumer pass (2026-12-22): a full-height sheet on phones and a centred dialog
-// on larger screens, covering everything the API can filter by — property type, locality,
-// monthly rent, amenities (Furnished included) and nearby colleges — and nothing it can't.
-// It edits a draft: nothing refetches until "Show homes"; closing discards the edits.
+// Filters: a full-height sheet on phones and a centred dialog on larger screens, covering
+// everything the API can filter by and nothing it can't. It edits a draft: the results
+// behind it don't change until "Show homes"; closing discards the edits. The button counts
+// the homes the draft would show.
 export function FiltersDialog({
   open,
   value,
@@ -40,13 +28,14 @@ export function FiltersDialog({
   onClose,
 }: {
   open: boolean;
-  value: FiltersValue;
+  value: Criteria;
   localities: PopularLocality[] | undefined;
-  onApply: (next: FiltersValue) => void;
+  onApply: (next: Criteria) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<FiltersValue>(value);
-  const { data: institutions } = useInstitutions('');
+  const [draft, setDraft] = useState<Criteria>(value);
+  const [allAreas, setAllAreas] = useState(false);
+  const { data: institutions } = useInstitutions('', open);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useOverlayBehaviour(open, onClose);
@@ -54,28 +43,38 @@ export function FiltersDialog({
 
   // Re-sync the draft each time the dialog opens, so closing really discards edits.
   useEffect(() => {
-    if (open) setDraft(value);
+    if (open) {
+      setDraft(value);
+      setAllAreas(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const rentInvalid = draft.rentMin != null && draft.rentMax != null && draft.rentMin > draft.rentMax;
+  // Counted once the choices settle, not on every tap or keystroke.
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => setSettled(draft), COUNT_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [open, draft]);
+  const count = useListingCount(toApiFilters(settled), open && settled === draft && !rentInvalid);
+  const n = settled === draft ? count.data : undefined;
+
   if (!open) return null;
 
-  const extra = draft.extra;
-  const setExtra = (fn: (e: ExtraFilters) => ExtraFilters) => setDraft((d) => ({ ...d, extra: fn(d.extra) }));
-  const toggle = (list: 'amenities' | 'institutionIds', key: string) =>
-    setExtra((e) => ({ ...e, [list]: e[list].includes(key) ? e[list].filter((k) => k !== key) : [...e[list], key] }));
+  const patch = (p: Partial<Criteria>) => setDraft((d) => ({ ...d, ...p }));
+  const patchPg = (p: Partial<Criteria['pg']>) => setDraft((d) => ({ ...d, pg: { ...d.pg, ...p } }));
+  const flip = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  // Choosing another area replaces whatever was typed in the search bar.
+  const pickArea = (locality: string | undefined) => patch({ locality, q: '' });
 
-  const rentInvalid = extra.rentMin != null && extra.rentMax != null && extra.rentMin > extra.rentMax;
-  const dirtyCount = countActiveFilters(extra) + (draft.propertyType ? 1 : 0) + (draft.locality ? 1 : 0);
+  const dirty = !!draft.q || countFilters(draft) > 0;
+  const furnished = draft.amenities.includes('furnished');
 
   const areas = [...(localities ?? [])];
   if (draft.locality && !areas.some((a) => a.locality === draft.locality)) areas.unshift({ locality: draft.locality, count: 0, minRent: 0 });
-
-  const chip = (on: boolean) =>
-    cx(
-      'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[15px] text-app-ink outline-none transition-[border-color,box-shadow,background-color] focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-1',
-      on ? 'border-app-ink bg-app-subtle shadow-[inset_0_0_0_1px_#222]' : 'border-app-border hover:border-app-ink',
-    );
+  const shownAreas = allAreas ? areas : areas.filter((a, i) => i < AREAS_SHOWN || a.locality === draft.locality);
 
   return (
     <div
@@ -117,7 +116,7 @@ export function FiltersDialog({
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => setDraft((d) => ({ ...d, propertyType: v }))}
+                    onClick={() => patch({ propertyType: v, pg: v === 'pg' ? draft.pg : NO_PG })}
                     className={cx(
                       'flex h-[84px] flex-col items-center justify-center gap-0.5 text-[15px] outline-none transition-colors focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-ink',
                       i % 2 === 1 && 'border-l border-app-border',
@@ -133,38 +132,106 @@ export function FiltersDialog({
             </div>
           </Section>
 
+          {draft.propertyType === 'pg' && (
+            <Section title="PG details" hint="Shows PGs whose owner has stated these.">
+              <Group label="Sharing">
+                {SHARING.map((v) => (
+                  <Chip key={v} on={draft.pg.sharing.includes(v)} onClick={() => patchPg({ sharing: flip(draft.pg.sharing, v) })}>
+                    {SHARING_LABEL[v]}
+                  </Chip>
+                ))}
+              </Group>
+              <Group label="Bathroom">
+                {([[undefined, 'Any'], ['attached', 'Attached'], ['shared', 'Shared']] as const).map(([v, label]) => (
+                  <Chip key={label} on={draft.pg.bathroom === v} onClick={() => patchPg({ bathroom: v })}>
+                    {label}
+                  </Chip>
+                ))}
+              </Group>
+              <Group label="Food and beds">
+                <Chip on={draft.pg.meals} onClick={() => patchPg({ meals: !draft.pg.meals })}>
+                  Food included
+                </Chip>
+                <Chip on={draft.pg.bedFree} onClick={() => patchPg({ bedFree: !draft.pg.bedFree })}>
+                  Beds available
+                </Chip>
+              </Group>
+            </Section>
+          )}
+
           {areas.length > 0 && (
             <Section title="Locality" hint="Areas with homes on GHOR right now.">
               <div className="flex flex-wrap gap-2.5">
-                <button type="button" aria-pressed={!draft.locality} onClick={() => setDraft((d) => ({ ...d, locality: undefined }))} className={chip(!draft.locality)}>
+                <Chip on={!draft.locality && !draft.q} onClick={() => pickArea(undefined)}>
                   Anywhere in Guwahati
-                </button>
-                {areas.map((a) => {
+                </Chip>
+                {shownAreas.map((a) => {
                   const on = draft.locality === a.locality;
                   return (
-                    <button key={a.locality} type="button" aria-pressed={on} onClick={() => setDraft((d) => ({ ...d, locality: on ? undefined : a.locality }))} className={chip(on)}>
+                    <Chip key={a.locality} on={on} onClick={() => pickArea(on ? undefined : a.locality)}>
                       {a.locality}
                       {a.count > 0 && <span className="text-[13px] text-app-muted">{a.count}</span>}
-                    </button>
+                    </Chip>
                   );
                 })}
               </div>
+              {shownAreas.length < areas.length && (
+                <button type="button" onClick={() => setAllAreas(true)} className="mt-4 rounded text-[15px] font-semibold text-app-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-app-ink">
+                  Show all {areas.length} areas
+                </button>
+              )}
             </Section>
           )}
 
           <Section>
-            <RentPicker large min={extra.rentMin} max={extra.rentMax} onChange={(rentMin, rentMax) => setExtra((e) => ({ ...e, rentMin, rentMax }))} />
+            <RentPicker large min={draft.rentMin} max={draft.rentMax} onChange={(rentMin, rentMax) => patch({ rentMin, rentMax })} propertyType={draft.propertyType} />
+          </Section>
+
+          <Section title="Availability" hint="Homes whose owner has given a move-in date.">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Chip on={!draft.available} onClick={() => patch({ available: undefined })}>
+                Any time
+              </Chip>
+              <Chip on={draft.available === 'now'} onClick={() => patch({ available: 'now' })}>
+                Available now
+              </Chip>
+              <label
+                className={cx(
+                  'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[15px] text-app-ink transition-[border-color,box-shadow] focus-within:border-app-ink',
+                  draft.available && draft.available !== 'now' ? 'border-app-ink bg-app-subtle shadow-[inset_0_0_0_1px_#222]' : 'border-app-border hover:border-app-ink',
+                )}
+              >
+                Free by
+                <input
+                  type="date"
+                  min={today()}
+                  value={draft.available && draft.available !== 'now' ? draft.available : ''}
+                  onChange={(e) => patch({ available: e.target.value || undefined })}
+                  className="bg-transparent outline-none"
+                />
+              </label>
+            </div>
+          </Section>
+
+          <Section title="Furnishing" hint="As marked by the owner.">
+            <div className="flex flex-wrap gap-2.5">
+              <Chip on={!furnished} onClick={() => patch({ amenities: draft.amenities.filter((a) => a !== 'furnished') })}>
+                Any
+              </Chip>
+              <Chip on={furnished} onClick={() => patch({ amenities: furnished ? draft.amenities : [...draft.amenities, 'furnished'] })}>
+                Furnished
+              </Chip>
+            </div>
           </Section>
 
           <Section title="Amenities" hint="Show homes that have all of these.">
             <div className="flex flex-wrap gap-2.5">
-              {AMENITIES.map((key) => {
+              {AMENITIES.filter((key) => key !== 'furnished').map((key) => {
                 const Icon = amenityIcon(key);
-                const on = extra.amenities.includes(key);
                 return (
-                  <button key={key} type="button" aria-pressed={on} onClick={() => toggle('amenities', key)} className={chip(on)}>
+                  <Chip key={key} on={draft.amenities.includes(key)} onClick={() => patch({ amenities: flip(draft.amenities, key) })}>
                     <Icon size={18} strokeWidth={1.75} aria-hidden /> {amenityLabel(key)}
-                  </button>
+                  </Chip>
                 );
               })}
             </div>
@@ -175,14 +242,11 @@ export function FiltersDialog({
           {!!institutions?.length && (
             <Section title="Near a college or school" hint="Show homes near any of these.">
               <div className="flex flex-wrap gap-2.5">
-                {institutions.map((inst) => {
-                  const on = extra.institutionIds.includes(inst.id);
-                  return (
-                    <button key={inst.id} type="button" aria-pressed={on} onClick={() => toggle('institutionIds', inst.id)} className={chip(on)}>
-                      {inst.name}
-                    </button>
-                  );
-                })}
+                {institutions.map((inst) => (
+                  <Chip key={inst.id} on={draft.institutionIds.includes(inst.id)} onClick={() => patch({ institutionIds: flip(draft.institutionIds, inst.id) })}>
+                    {inst.name}
+                  </Chip>
+                ))}
               </div>
             </Section>
           )}
@@ -191,8 +255,8 @@ export function FiltersDialog({
         <div className="flex shrink-0 items-center justify-between gap-4 border-t border-app-border-soft px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
           <button
             type="button"
-            onClick={() => setDraft({ extra: EMPTY_FILTERS })}
-            disabled={!dirtyCount}
+            onClick={() => setDraft(NO_CRITERIA)}
+            disabled={!dirty}
             className="-mx-2 h-12 rounded-lg px-2 text-[15px] font-semibold text-app-ink underline underline-offset-4 outline-none hover:bg-app-subtle focus-visible:ring-2 focus-visible:ring-app-ink disabled:text-[#B0B0B0] disabled:no-underline disabled:hover:bg-transparent"
           >
             Clear all
@@ -204,12 +268,38 @@ export function FiltersDialog({
               onApply(draft);
               onClose();
             }}
-            className="inline-flex h-12 items-center rounded-xl bg-app-ink px-6 text-base font-semibold text-white outline-none transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-2 disabled:opacity-40"
+            aria-live="polite"
+            className="inline-flex h-12 min-w-[168px] items-center justify-center rounded-xl bg-app-ink px-6 text-base font-semibold text-white outline-none transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-2 disabled:opacity-40"
           >
-            Show homes
+            {n == null ? 'Show homes' : n === 0 ? 'No exact matches' : `Show ${n} ${n === 1 ? 'home' : 'homes'}`}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cx(
+        'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-[15px] text-app-ink outline-none transition-[border-color,box-shadow,background-color] focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-1',
+        on ? 'border-app-ink bg-app-subtle shadow-[inset_0_0_0_1px_#222]' : 'border-app-border hover:border-app-ink',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="mt-6 first:mt-0">
+      <p className="mb-3 text-[15px] font-semibold text-app-ink">{label}</p>
+      <div className="flex flex-wrap gap-2.5">{children}</div>
     </div>
   );
 }

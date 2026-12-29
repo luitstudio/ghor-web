@@ -1,52 +1,14 @@
-// Well-known Guwahati localities — names only, used for search/type-ahead suggestions and
-// the landing marquee. This is NOT inventory data: it never implies listings exist in an
-// area (real per-area counts come from GET /listings/localities). Add to it freely.
-export const GUWAHATI_LOCALITIES = [
-  'Beltola',
-  'Six Mile',
-  'Jalukbari',
-  'Hatigaon',
-  'Chandmari',
-  'Dispur',
-  'Ganeshguri',
-  'Zoo Road',
-  'Panbazar',
-  'Paltan Bazaar',
-  'Khanapara',
-  'Maligaon',
-  'Lachit Nagar',
-  'Bhangagarh',
-  'Adabari',
-  'Basistha',
-  'Beltola Tiniali',
-  'Bhetapara',
-  'Birubari',
-  'Chandrapur',
-  'Christian Basti',
-  'Dhirenpara',
-  'Fatasil',
-  'Gandhibasti',
-  'Garchuk',
-  'Geetanagar',
-  'Hengrabari',
-  'Kahilipara',
-  'Lokhra',
-  'Maligaon Chariali',
-  'Narengi',
-  'Noonmati',
-  'Pandu',
-  'Rukminigaon',
-  'Silpukhuri',
-  'Survey',
-  'Ulubari',
-  'Uzan Bazar',
-  'VIP Road',
-] as const;
+import { LOCALITIES, placeRank } from './searchTerms';
 
+// Well-known Guwahati localities, for suggestions only. Never implies that listings exist
+// in an area (real per-area counts come from GET /listings/localities).
+export const GUWAHATI_LOCALITIES = Object.keys(LOCALITIES);
+
+/** Best matches first; other spellings and small typos are understood. */
 export function suggestLocalities(query: string, limit = 6): string[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const starts = GUWAHATI_LOCALITIES.filter((l) => l.toLowerCase().startsWith(q));
-  const contains = GUWAHATI_LOCALITIES.filter((l) => !l.toLowerCase().startsWith(q) && l.toLowerCase().includes(q));
-  return [...starts, ...contains].slice(0, limit);
+  return GUWAHATI_LOCALITIES.map((name) => ({ name, rank: placeRank(query, name) }))
+    .filter((l): l is { name: string; rank: number } => l.rank != null)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, limit)
+    .map((l) => l.name);
 }

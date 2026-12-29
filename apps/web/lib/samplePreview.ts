@@ -108,7 +108,8 @@ function browse(query: URLSearchParams) {
   const at = cursor ? rows.findIndex((l) => l.id === cursor) : -1;
   if (cursor && at < 0) return { items: [], nextCursor: null };
   const items = rows.slice(at + 1, at + 1 + limit);
-  return { items, nextCursor: at + 1 + limit < rows.length ? items[items.length - 1].id : null };
+  // Like the API, the total comes with the first page only.
+  return { items, nextCursor: at + 1 + limit < rows.length ? items[items.length - 1].id : null, ...(cursor ? {} : { total: rows.length }) };
 }
 
 // Same approximate, per-listing pin offset as listings.service.ts, so pins don't stack.
@@ -120,6 +121,7 @@ function mapPin(l: Listing): MapPin {
   const lat = l.latitude!;
   return {
     id: l.id,
+    ownerId: l.ownerId,
     title: l.title,
     rent: l.rent,
     propertyType: l.propertyType,

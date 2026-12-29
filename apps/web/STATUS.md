@@ -1,11 +1,19 @@
 # GHOR Web — Build Status
 
+> **2026-12-29: Search and discovery.** Better matching, more filters, true totals, and results that live in the URL.
+> - `browseState.ts` is the only code that reads or writes the marketplace query string. `BrowseScreen` keeps no filter state of its own; every search or filter change is one history entry. New parameters: `available`, `near`, `sharing`, `meals`, `bath`, `beds`. Malformed values are ignored.
+> - `searchTerms.ts` (localities, other spellings, typed property types) is an exact copy of `apps/api/src/listings/search-terms.ts`. Edit both; an API unit test fails if they differ.
+> - Suggestions are matched in the browser, so typing sends no requests. Typing "pg in zoo rd" applies the PG and Zoo Road filters.
+> - Filters: PG details (while PG is chosen), availability and furnishing are new. The button counts the matching homes. Counts everywhere are the API's `total`, not how many have loaded.
+> - Superseded list, map and count requests are cancelled.
+> - Hearts are hidden on an owner's own homes (in `SaveButton`) and now appear on public owner profiles.
+> - **Deploy `apps/api` first**: an older API ignores the new filters and sends no `total`.
+
 > **2026-12-29: Saved properties.** Hearts on homepage and search cards, similar homes, the detail page and the map preview, plus a `/saved` page. No folders, sharing or sorting.
 > - `features/saved/`: `useSave` (optimistic, rolls back, one request per home at a time) and `SaveButton`. Every heart reads one list of saved ids, and `/saved` filters its cards by it.
 > - Guests: `requireAuth({ reason: 'save', onReady })` runs the save on the same page after login or onboarding. `onReady` is for actions that need no navigation.
 > - A saved home that is no longer public shows as "No longer available" with no other detail, because the API sends none.
 > - Phone tabs when signed in: Explore, Saved, Messages, Alerts (renters) or Listings (owners), Profile. The owners' List tab moved into My listings, which has the same button at the top.
-> - Public owner profiles still have no hearts.
 
 > **2026-12-29: Owner activation.** A renter who picks List your property confirms becoming an owner first, then goes straight to the listing form. Nothing changes the account type without that confirmation.
 > - `OwnerActivation.tsx` is the confirmation: a step in `AuthModal` (reasons `list` and `owner`), and the page itself when `/listing/new` is opened directly (`listing/new/layout.tsx`).

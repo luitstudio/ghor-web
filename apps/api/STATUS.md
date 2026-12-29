@@ -1,5 +1,11 @@
 # GHOR API — Build Status
 
+> **2026-12-29: Search and browse filters.** No migration, no new extension. All changes are additive.
+> - `q` is parsed by `listings/search-terms.ts`: property types, known localities in any spelling or with a small typo, amenities, and other words, which must all match the title, locality, description or a linked institution. A named locality matches the locality and title only, not a passing mention in a description.
+> - `GET /listings` and `/listings/map` accept `availableBy`, `pgSharing`, `pgFood`, `pgBathroom` and `pgBeds`. Both use `buildBrowseWhere`, so they always agree.
+> - The first page of `GET /listings` includes `total`. Map pins include `ownerId`. `GET /listings/localities` accepts `limit` and merges spellings of one area.
+> - Text search scans with `ILIKE`; consider `pg_trgm` indexes if the table grows to many thousands of listings.
+
 > **2026-12-29: Saved properties.**
 > - **Schema:** `saved_listings`, keyed on (`user_id`, `listing_id`). Migration `20261229120000_saved_listings` is additive and **applied locally only**; production needs `prisma migrate deploy` before this API version.
 > - **Routes (signed-in, always the caller's own list):** `GET /saved-listings`, `GET /saved-listings/ids`, `POST` and `DELETE /saved-listings/:listingId` (both safe to repeat).

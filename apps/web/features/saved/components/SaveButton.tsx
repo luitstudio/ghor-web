@@ -1,6 +1,7 @@
 'use client';
 
 import { Heart } from 'lucide-react';
+import { useProfile } from '@/features/auth/hooks';
 import { useSave } from '@/features/saved/hooks';
 import { cx } from '@/components/app/ui';
 
@@ -9,20 +10,26 @@ const HEART = 'transition-[transform,fill] duration-200 group-active/save:scale-
 /**
  * The heart. `photo` lies over a photograph, `solid` is the round button on the phone
  * gallery, and `text` is the labelled one on the desktop detail page (styled by the page).
- * Place it beside a card's link, never inside it.
+ * Place it beside a card's link, never inside it. Owners get no heart on their own homes
+ * (one they saved before stays removable).
  */
 export function SaveButton({
   listingId,
+  ownerId,
   title,
   look = 'photo',
   className,
 }: {
   listingId: string;
+  ownerId: string;
   title: string;
   look?: 'photo' | 'solid' | 'text';
   className?: string;
 }) {
   const { saved, toggle } = useSave(listingId);
+  const { data: viewer, isLoading } = useProfile();
+  // Wait to know who is looking, so an owner never sees one flash up.
+  if (!saved && (isLoading || viewer?.id === ownerId)) return null;
   return (
     <button
       type="button"

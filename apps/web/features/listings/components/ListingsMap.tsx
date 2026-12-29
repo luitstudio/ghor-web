@@ -168,7 +168,7 @@ export default function ListingsMap({
             icon={pinIcon(pin.rent, pin.id === activeId || pin.id === highlightId, offsets.get(pin.id) ?? { dx: 0, dy: 0 })}
             zIndexOffset={pin.id === activeId || pin.id === highlightId ? 1000 : 0}
             eventHandlers={{ click: () => onSelect(pin.id) }}
-            title={`${pin.title}, ${formatRentShort(pin.rent)} per month`}
+            title={`${pin.title}, ${formatRentShort(pin.rent)} per ${pin.propertyType === 'pg' ? 'person per month' : 'month'}`}
           />
         ))}
       </MapContainer>
@@ -184,7 +184,7 @@ export default function ListingsMap({
             >
               <X size={15} strokeWidth={2.5} aria-hidden />
             </button>
-            <SaveButton key={active.id} listingId={active.id} title={active.title} className="absolute right-12 top-[5px] z-10" />
+            <SaveButton key={active.id} listingId={active.id} ownerId={active.ownerId} title={active.title} className="absolute right-12 top-[5px] z-10" />
             <Link href={`/listing/${active.id}`} className="block outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-app-ink">
               <div className="relative aspect-[16/10] bg-app-subtle">
                 {active.imageUrl ? (

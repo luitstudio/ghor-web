@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PgSharing } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GeocodingService } from '../geocoding/geocoding.service';
 import { Clock } from '../common/clock';
@@ -25,12 +25,35 @@ import {
   presentListing,
 } from './listing-shapes';
 import { devFeedExclusion } from './dev-feed-exclusion';
+import { knownLocality, localitySpellings, parseSearch } from './search-terms';
 
 // Response shapes live in listing-shapes.ts (public / renter / owner / admin). Marketplace
 // responses never use a bare `include`: that would return every moderation column.
 export { ADMIN_LISTING_INCLUDE } from './listing-shapes';
 
 const MAP_PIN_LIMIT = 500;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// A word in any of the places a renter would expect search to look. One- and two-letter
+// words must start a word ("AC" is not in "each").
+function matchWord(word: string): Prisma.ListingWhereInput[] {
+  const tests: Prisma.StringFilter[] =
+    word.length > 2
+      ? [{ contains: word, mode: 'insensitive' }]
+      : [
+          { startsWith: word, mode: 'insensitive' },
+          { contains: ` ${word}`, mode: 'insensitive' },
+        ];
+  return tests.flatMap((t) => [
+    { title: t },
+    { locality: t },
+    { description: t },
+    { institutions: { some: { institution: { name: t } } } },
+  ]);
+}
+
+const inLocality = (name: string): Prisma.ListingWhereInput[] =>
+  localitySpellings(name).map((s) => ({ locality: { contains: s, mode: 'insensitive' } }));
 
 // Deterministic ~±150m offset per listing. Every listing in one locality geocodes to the
 // same suburb centroid, so without this their pins would stack exactly on top of each
@@ -174,19 +197,24 @@ export class ListingsService {
           ? [{ rent: 'desc' }, { id: 'asc' }]
           : [{ createdAt: 'desc' }, { id: 'desc' }];
 
-    const rows = await this.prisma.listing.findMany({
-      where,
-      orderBy,
-      take: limit + 1,
-      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
-      select: PUBLIC_LISTING_SELECT,
-    });
+    const [rows, total] = await Promise.all([
+      this.prisma.listing.findMany({
+        where,
+        orderBy,
+        take: limit + 1,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        select: PUBLIC_LISTING_SELECT,
+      }),
+      // How many homes match in all. First page only: later pages belong to the same search.
+      query.cursor ? undefined : this.prisma.listing.count({ where }),
+    ]);
 
     const hasMore = rows.length > limit;
     const items = (hasMore ? rows.slice(0, limit) : rows).map(presentListing);
     return {
       items,
       nextCursor: hasMore ? items[items.length - 1]!.id : null,
+      ...(total !== undefined ? { total } : {}),
     };
   }
 
@@ -201,21 +229,46 @@ export class ListingsService {
       city: query.city ?? 'Guwahati',
       ...devFeedExclusion(),
     };
+    const and: Prisma.ListingWhereInput[] = [];
     if (query.propertyType) where.propertyType = query.propertyType;
-    const q = query.q?.trim();
-    const textFilters: Prisma.ListingWhereInput[] = [];
-    if (q) {
-      textFilters.push({
-        OR: [
-          { title: { contains: q, mode: 'insensitive' } },
-          { locality: { contains: q, mode: 'insensitive' } },
-          { description: { contains: q, mode: 'insensitive' } },
-        ],
-      });
+    if (query.q) {
+      const terms = parseSearch(query.q);
+      // A type chosen as a filter wins over one named in the text.
+      if (terms.types.length && !query.propertyType) where.propertyType = { in: terms.types };
+      // A named locality means "homes there", so a passing mention in another home's
+      // description ("easy buses to Jalukbari") doesn't count.
+      if (terms.localities.length) {
+        and.push({
+          OR: terms.localities.flatMap((name) => [
+            ...inLocality(name),
+            ...localitySpellings(name).map((s) => ({
+              title: { contains: s, mode: 'insensitive' as const },
+            })),
+          ]),
+        });
+      }
+      for (const { any, amenity } of terms.words) {
+        and.push({
+          OR: [
+            ...any.flatMap(matchWord),
+            ...(amenity ? [{ amenities: { path: [amenity], equals: true } }] : []),
+          ],
+        });
+      }
     }
     const locality = query.locality?.trim();
-    if (locality) {
-      textFilters.push({ locality: { contains: locality, mode: 'insensitive' } });
+    if (locality) and.push({ OR: inLocality(locality) });
+    if (query.availableBy) where.availableFrom = { lte: new Date(query.availableBy) };
+    if (query.pgSharing || query.pgFood || query.pgBathroom || query.pgBeds) {
+      and.push({
+        propertyType: 'pg',
+        ...(query.pgSharing
+          ? { pgSharing: { in: query.pgSharing.split(',') as PgSharing[] } }
+          : {}),
+        ...(query.pgFood ? { pgFoodIncluded: true } : {}),
+        ...(query.pgBathroom ? { pgBathroom: query.pgBathroom } : {}),
+        ...(query.pgBeds ? { pgBedsAvailable: { gt: 0 } } : {}),
+      });
     }
     if (query.rentMin !== undefined || query.rentMax !== undefined) {
       where.rent = {
@@ -225,19 +278,15 @@ export class ListingsService {
     }
     if (query.amenities) {
       const keys = query.amenities.split(',').map((k) => k.trim()).filter(Boolean);
-      where.AND = keys.map((key) => ({
-        amenities: { path: [key], equals: true },
-      })) as Prisma.ListingWhereInput[];
+      and.push(...keys.map((key) => ({ amenities: { path: [key], equals: true } })));
     }
     if (query.institutionIds) {
-      const ids = query.institutionIds.split(',').map((id) => id.trim()).filter(Boolean);
+      const ids = query.institutionIds.split(',').map((id) => id.trim()).filter((id) => UUID.test(id));
       if (ids.length) {
         where.institutions = { some: { institutionId: { in: ids } } };
       }
     }
-    if (textFilters.length) {
-      where.AND = [...((where.AND as Prisma.ListingWhereInput[] | undefined) ?? []), ...textFilters];
-    }
+    if (and.length) where.AND = and;
     return where;
   }
 
@@ -262,13 +311,15 @@ export class ListingsService {
     });
     const byArea = new Map<string, { locality: string; count: number; minRent: number }>();
     for (const r of rows) {
-      const key = r.locality.trim().toLowerCase();
+      // One entry per area, however owners spelled it.
+      const name = knownLocality(r.locality) ?? r.locality.trim();
+      const key = name.toLowerCase();
       const cur = byArea.get(key);
       if (cur) {
         cur.count++;
         cur.minRent = Math.min(cur.minRent, r.rent);
       } else {
-        byArea.set(key, { locality: r.locality.trim(), count: 1, minRent: r.rent });
+        byArea.set(key, { locality: name, count: 1, minRent: r.rent });
       }
     }
     return [...byArea.values()].sort((a, b) => b.count - a.count || a.locality.localeCompare(b.locality)).slice(0, limit);
@@ -292,6 +343,7 @@ export class ListingsService {
       take: MAP_PIN_LIMIT,
       select: {
         id: true,
+        ownerId: true,
         title: true,
         rent: true,
         propertyType: true,

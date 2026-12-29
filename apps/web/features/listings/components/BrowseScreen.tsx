@@ -1,20 +1,33 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ChevronDown, List, Map as MapIcon, MapPin, SearchX, Share2, SlidersHorizontal, X } from 'lucide-react';
 import { useBrowseListings, useMapPins, usePopularLocalities } from '@/features/listings/hooks';
 import { PropertyCard, PropertyCardSkeleton } from '@/features/listings/components/PropertyCard';
-import { MarketplaceHeader, useScrolled } from '@/features/listings/components/MarketplaceHeader';
+import { MarketplaceHeader, RENT_NOTE, useScrolled } from '@/features/listings/components/MarketplaceHeader';
 import { CONTENT_GUTTER, HomeDiscovery, type DiscoveryTarget } from '@/features/listings/components/HomeDiscovery';
 import { SampleDataBanner, isSampleListing } from '@/features/listings/sample';
 import type { BrowseFilters, PopularLocality, PropertyType } from '@/features/listings/api';
 import { amenityLabel } from '@/features/listings/amenities';
 import { rentLabel, type SearchValue } from '@/features/listings/searchOptions';
-import { kindPlural } from '@/features/listings/propertyTypes';
+import { SHARING_LABEL, kindLabel, kindPlural } from '@/features/listings/propertyTypes';
+import {
+  HOME_STATE,
+  NO_CRITERIA,
+  browseHref,
+  countFilters,
+  hasCriteria,
+  parseBrowse,
+  toApiFilters,
+  type BrowseSort as Sort,
+  type BrowseState,
+} from '@/features/listings/browseState';
+import { useInstitutions } from '@/features/institutions/hooks';
 import { useProfile } from '@/features/auth/hooks';
-import { EMPTY_FILTERS, FiltersDialog, countActiveFilters, type ExtraFilters, type FiltersValue } from '@/features/listings/components/FiltersDialog';
+import { FiltersDialog } from '@/features/listings/components/FiltersDialog';
 import { PAGE_MAX } from '@/components/AppShell';
 import { appButton, cx } from '@/components/app/ui';
 import { EmptyState, ErrorState, InlineAlert, LoadingButton, LoadingRegion, RefreshIndicator, Skeleton } from '@/components/app/states';
@@ -25,7 +38,6 @@ const ListingsMap = dynamic(() => import('@/features/listings/components/Listing
   loading: () => <div className="skeleton h-full w-full rounded-none" />,
 });
 
-type Sort = NonNullable<BrowseFilters['sort']>;
 const SORTS: { label: string; value: Sort }[] = [
   { label: 'Newest first', value: 'newest' },
   { label: 'Rent: low to high', value: 'price_asc' },
@@ -46,187 +58,101 @@ export const MARKET_GRID =
 // Categories live in the header. Search, filters, sort and view live in the URL.
 export default function BrowseScreen() {
   const { data: profile } = useProfile();
-  const [propertyType, setPropertyType] = useState<PropertyType | undefined>(undefined);
-  const [q, setQ] = useState('');
-  const [locality, setLocality] = useState<string | undefined>(undefined);
-  const [sort, setSort] = useState<Sort>('newest');
-  const [view, setView] = useState<'list' | 'map'>('list');
   const [activePinId, setActivePinId] = useState<string | null>(null);
-  const [extra, setExtra] = useState<ExtraFilters>(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [showAll, setShowAll] = useState(false);
   const scrolled = useScrolled(4);
 
-  // Read the URL once, so refresh, back/forward and shared links keep the search
-  // (e.g. /?locality=Beltola, or an old /browse link redirected here).
-  const [urlReady, setUrlReady] = useState(false);
-  useEffect(() => {
-    const sp = new URLSearchParams(window.location.search);
-    const num = (k: string) => {
-      const n = Number(sp.get(k));
-      return Number.isFinite(n) && n > 0 ? n : undefined;
-    };
-    const t = sp.get('type');
-    if (t === 'room' || t === 'flat' || t === 'pg') setPropertyType(t);
-    if (sp.get('q')) setQ(sp.get('q')!);
-    if (sp.get('locality')) setLocality(sp.get('locality')!);
-    const s = sp.get('sort');
-    if (s === 'price_asc' || s === 'price_desc') setSort(s);
-    if (sp.get('view') === 'map') setView('map');
-    if (sp.get('all') === '1') setShowAll(true);
-    const amen = sp.get('amenities');
-    if (amen || num('rentMin') || num('rentMax')) {
-      setExtra({ ...EMPTY_FILTERS, rentMin: num('rentMin'), rentMax: num('rentMax'), amenities: amen ? amen.split(',').filter(Boolean) : [] });
-    }
-    setUrlReady(true);
-  }, []);
+  // The query string is the state, so refresh, Back/Forward and shared links all work.
+  const params = useSearchParams();
+  const state = useMemo(() => parseBrowse(params), [params]);
+  const { propertyType, locality, q, sort, view } = state;
+  const navigate = (next: BrowseState) => {
+    const href = browseHref(next);
+    // Each search or filter change is one step for the Back button.
+    if (href !== window.location.pathname + window.location.search) window.history.pushState(null, '', href);
+    setActivePinId(null);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+  // Filters lead to results, and removing the last one stays there.
+  const show = (patch: Partial<BrowseState>) => navigate({ ...state, all: true, ...patch });
 
-  const filters: BrowseFilters = useMemo(
-    () => ({
-      propertyType,
-      q: q || undefined,
-      locality,
-      rentMin: extra.rentMin,
-      rentMax: extra.rentMax,
-      amenities: extra.amenities.length ? extra.amenities.join(',') : undefined,
-      institutionIds: extra.institutionIds.length ? extra.institutionIds.join(',') : undefined,
-    }),
-    [propertyType, q, locality, extra],
-  );
-  const activeCount = countActiveFilters(extra);
-  const isFilteredNow = !!propertyType || !!q || !!locality || activeCount > 0;
+  const filters: BrowseFilters = useMemo(() => toApiFilters(state), [state]);
+  const isFiltered = hasCriteria(state);
+  const activeCount = countFilters(state);
+  const mode: 'home' | 'results' = isFiltered || state.all || view === 'map' ? 'results' : 'home';
 
-  useEffect(() => {
-    if (!urlReady) return;
-    const sp = new URLSearchParams();
-    if (q) sp.set('q', q);
-    if (locality) sp.set('locality', locality);
-    if (propertyType) sp.set('type', propertyType);
-    if (sort !== 'newest') sp.set('sort', sort);
-    if (view === 'map') sp.set('view', 'map');
-    if (showAll && !isFilteredNow) sp.set('all', '1');
-    if (extra.rentMin != null) sp.set('rentMin', String(extra.rentMin));
-    if (extra.rentMax != null) sp.set('rentMax', String(extra.rentMax));
-    if (extra.amenities.length) sp.set('amenities', extra.amenities.join(','));
-    const next = sp.toString() ? `?${sp}` : window.location.pathname;
-    if (next !== window.location.search && !(next === window.location.pathname && !window.location.search)) {
-      window.history.replaceState(window.history.state, '', next);
-    }
-  }, [urlReady, q, locality, propertyType, sort, view, extra, showAll, isFilteredNow]);
-
-  const isFiltered = isFilteredNow;
-  const mode: 'home' | 'results' = isFiltered || showAll || view === 'map' ? 'results' : 'home';
-
-  // Queries wait for the URL to be read, so a shared/refreshed filtered link doesn't first
-  // fetch the unfiltered feed it is about to discard.
-  const feed = useBrowseListings({ ...filters, sort }, urlReady && mode === 'results');
+  // Also runs behind the map: it holds the total, and the list is ready to switch to.
+  const feed = useBrowseListings({ ...filters, sort }, mode === 'results');
   const { data: localities } = usePopularLocalities();
-  const mapQuery = useMapPins(filters, urlReady && view === 'map');
+  const mapQuery = useMapPins(filters, view === 'map');
   const { data: pins, isLoading: pinsLoading } = mapQuery;
   const listings = feed.data?.pages.flatMap((p) => p.items) ?? [];
+  const total = feed.data?.pages[0]?.total;
+  const { data: institutions } = useInstitutions('', state.institutionIds.length > 0);
 
   const searchValue: SearchValue = useMemo(
-    () => ({ where: locality ?? q, locality, propertyType, rentMin: extra.rentMin, rentMax: extra.rentMax }),
-    [locality, q, propertyType, extra.rentMin, extra.rentMax],
+    () => ({ where: locality ?? q, locality, propertyType, rentMin: state.rentMin, rentMax: state.rentMax }),
+    [locality, q, propertyType, state.rentMin, state.rentMax],
   );
 
-  const toTop = () => window.scrollTo({ top: 0, behavior: 'auto' });
-
-  const runSearch = useCallback((next: SearchValue) => {
-    setLocality(next.locality);
-    setQ(next.locality ? '' : next.where.trim());
-    setPropertyType(next.propertyType);
-    setExtra((e) => ({ ...e, rentMin: next.rentMin, rentMax: next.rentMax }));
-    // An empty search still means "show me homes": open the full results.
-    setShowAll(true);
-    setActivePinId(null);
-    toTop();
-  }, []);
-
-  const openTarget = useCallback((t: DiscoveryTarget) => {
-    setQ('');
-    setLocality(t.locality);
-    setPropertyType(t.propertyType);
-    setExtra({ ...EMPTY_FILTERS, rentMax: t.rentMax, amenities: t.amenities ?? [] });
-    setSort('newest');
-    setView(t.view ?? 'list');
-    setShowAll(true);
-    setActivePinId(null);
-    toTop();
-  }, []);
-
-  const goHome = useCallback(() => {
-    setQ('');
-    setLocality(undefined);
-    setPropertyType(undefined);
-    setExtra(EMPTY_FILTERS);
-    setSort('newest');
-    setView('list');
-    setShowAll(false);
-    setActivePinId(null);
-    toTop();
-  }, []);
-
-  const pickCategory = (next: PropertyType | undefined) => {
-    setPropertyType(next);
-    // "All homes" from a category returns to the full results, not the homepage.
-    if (propertyType || next) setShowAll(true);
-    setActivePinId(null);
-    toTop();
-  };
-
-  const applyFilters = (next: FiltersValue) => {
-    setPropertyType(next.propertyType);
-    if (next.locality !== locality) {
-      setLocality(next.locality);
-      setQ('');
-    }
-    setExtra(next.extra);
-    setShowAll(true);
-    setActivePinId(null);
-    toTop();
-  };
-
-  const toggleAmenity = (key: string) =>
-    setExtra((e) => ({ ...e, amenities: e.amenities.includes(key) ? e.amenities.filter((a) => a !== key) : [...e.amenities, key] }));
-  const clearAll = () => {
-    setPropertyType(undefined);
-    setQ('');
-    setLocality(undefined);
-    setExtra(EMPTY_FILTERS);
-  };
-  const pickLocality = (name: string) => {
-    setQ('');
-    setLocality(name);
-    toTop();
-  };
+  const runSearch = (next: SearchValue) =>
+    show({
+      locality: next.locality,
+      q: next.locality ? '' : next.where,
+      propertyType: next.propertyType,
+      rentMin: next.rentMin,
+      rentMax: next.rentMax,
+    });
+  const openTarget = (t: DiscoveryTarget) =>
+    navigate({ ...HOME_STATE, all: true, locality: t.locality, propertyType: t.propertyType, rentMax: t.rentMax, amenities: t.amenities ?? [], view: t.view ?? 'list' });
+  const goHome = () => navigate(HOME_STATE);
+  // "All homes" with nothing chosen yet stays on the homepage.
+  const pickCategory = (next: PropertyType | undefined) => (propertyType || next) && show({ propertyType: next });
+  const clearAll = () => show(NO_CRITERIA);
+  const pickLocality = (name: string) => navigate({ ...HOME_STATE, all: true, locality: name, view });
 
   // Every active filter as a removable token, so what's applied is never a mystery.
+  const { pg } = state;
+  const without = <T,>(list: T[], v: T) => list.filter((x) => x !== v);
   const tokens: { key: string; label: string; remove: () => void }[] = [
-    ...(q ? [{ key: 'q', label: `“${q}”`, remove: () => setQ('') }] : []),
-    ...(locality ? [{ key: 'loc', label: locality, remove: () => setLocality(undefined) }] : []),
-    ...(propertyType ? [{ key: 'type', label: kindPlural(propertyType), remove: () => setPropertyType(undefined) }] : []),
-    ...(extra.rentMin != null || extra.rentMax != null
-      ? [{ key: 'rent', label: rentLabel(extra.rentMin, extra.rentMax), remove: () => setExtra((e) => ({ ...e, rentMin: undefined, rentMax: undefined })) }]
+    ...(q ? [{ key: 'q', label: `“${q}”`, remove: () => show({ q: '' }) }] : []),
+    ...(locality ? [{ key: 'loc', label: locality, remove: () => show({ locality: undefined }) }] : []),
+    ...(propertyType ? [{ key: 'type', label: kindPlural(propertyType), remove: () => show({ propertyType: undefined }) }] : []),
+    ...pg.sharing.map((v) => ({ key: `s-${v}`, label: SHARING_LABEL[v], remove: () => show({ pg: { ...pg, sharing: without(pg.sharing, v) } }) })),
+    ...(pg.bathroom ? [{ key: 'bath', label: pg.bathroom === 'attached' ? 'Attached bathroom' : 'Shared bathroom', remove: () => show({ pg: { ...pg, bathroom: undefined } }) }] : []),
+    ...(pg.meals ? [{ key: 'meals', label: 'Food included', remove: () => show({ pg: { ...pg, meals: false } }) }] : []),
+    ...(pg.bedFree ? [{ key: 'beds', label: 'Beds available', remove: () => show({ pg: { ...pg, bedFree: false } }) }] : []),
+    ...(state.rentMin != null || state.rentMax != null
+      ? [{ key: 'rent', label: `${rentLabel(state.rentMin, state.rentMax)}${propertyType === 'pg' ? ' per person' : ''}`, remove: () => show({ rentMin: undefined, rentMax: undefined }) }]
       : []),
-    ...extra.amenities.map((a) => ({ key: `a-${a}`, label: amenityLabel(a), remove: () => toggleAmenity(a) })),
-    ...(extra.institutionIds.length
-      ? [{ key: 'inst', label: `Near ${extra.institutionIds.length} place${extra.institutionIds.length === 1 ? '' : 's'}`, remove: () => setExtra((e) => ({ ...e, institutionIds: [] })) }]
-      : []),
+    ...(state.available ? [{ key: 'when', label: availableLabel(state.available), remove: () => show({ available: undefined }) }] : []),
+    ...state.amenities.map((a) => ({ key: `a-${a}`, label: amenityLabel(a), remove: () => show({ amenities: without(state.amenities, a) }) })),
+    ...state.institutionIds.map((id) => ({
+      key: `i-${id}`,
+      label: `Near ${institutions?.find((i) => i.id === id)?.name ?? 'a college'}`,
+      remove: () => show({ institutionIds: without(state.institutionIds, id) }),
+    })),
   ];
 
-  const loading = !urlReady || feed.isLoading || (mode === 'results' && feed.fetchStatus === 'idle' && !feed.data);
+  const loading = feed.isLoading;
   // Previous results stay on screen (dimmed) while a new filter's results load.
   const refreshing = feed.isPlaceholderData || (view === 'map' && mapQuery.isPlaceholderData);
   const loadFailed = feed.isError && listings.length === 0;
-  const where = locality ? ` in ${locality}` : ' in Guwahati';
-  const countText = view === 'map' && pins
-    ? `${pins.length} ${pins.length === 1 ? 'home' : 'homes'}${where}`
-    : loading
+  const noun = (n: number) => (propertyType ? (n === 1 ? kindLabel(propertyType) : kindPlural(propertyType)) : n === 1 ? 'home' : 'homes');
+  const lower = (s: string) => (propertyType === 'pg' ? s : s.toLowerCase());
+  const where = locality ? ` in ${locality}` : q ? ` for “${q}”` : ' in Guwahati';
+  // The number is always the total that match, never how many have loaded so far.
+  const countText = loading
     ? 'Finding homes…'
-    : loadFailed
-      ? `Homes${where}`
-      : `${listings.length}${feed.hasNextPage ? '+' : ''} ${listings.length === 1 ? 'home' : 'homes'}${where}`;
+    : loadFailed || refreshing || total == null
+      ? `${propertyType ? kindPlural(propertyType) : 'Homes'}${where}`
+      : `${total} ${lower(noun(total))}${where}`;
+  // Sorting or filtering by rent puts unlike prices side by side; say so.
+  const mixedRent =
+    !propertyType &&
+    (sort !== 'newest' || state.rentMin != null || state.rentMax != null) &&
+    listings.some((l) => l.propertyType === 'pg') &&
+    listings.some((l) => l.propertyType !== 'pg');
 
   return (
     <>
@@ -239,9 +165,7 @@ export default function BrowseScreen() {
         onHome={goHome}
       />
 
-      {!urlReady ? (
-        <div className={cx(PAGE_MAX, CONTENT_GUTTER, 'min-h-[60vh]')} />
-      ) : mode === 'home' ? (
+      {mode === 'home' ? (
         <div className={cx(PAGE_MAX, CONTENT_GUTTER)}>
           <h1 className="sr-only">Rooms, flats and PGs for rent in Guwahati</h1>
           <HomeDiscovery popular={localities} onOpen={openTarget} />
@@ -263,7 +187,7 @@ export default function BrowseScreen() {
           <div className="ml-auto flex shrink-0 items-center gap-2">
             {view === 'list' && (
               <div className="max-sm:hidden">
-                <SortSelect sort={sort} onChange={setSort} />
+                <SortSelect sort={sort} onChange={(next) => show({ sort: next })} />
               </div>
             )}
             <button
@@ -287,10 +211,15 @@ export default function BrowseScreen() {
         </div>
       </div>
 
+      {view === 'map' && tokens.length > 0 && (
+        <div className={cx(PAGE_MAX, CONTENT_GUTTER, 'no-scrollbar flex h-12 items-center gap-2 overflow-x-auto [&>*]:shrink-0')}>
+          <Tokens tokens={tokens} onClear={clearAll} />
+        </div>
+      )}
       {view === 'map' ? (
         // ------------------------------------------------------------- Map (full bleed)
-        <section aria-labelledby="results-heading" className="relative h-[calc(100dvh-296px-env(safe-area-inset-bottom))] min-h-[360px] md:h-[calc(100dvh-268px)] md:min-h-[460px]">
-          {loading || pinsLoading ? (
+        <section aria-labelledby="results-heading" style={{ '--tokens': tokens.length ? '48px' : '0px' } as React.CSSProperties} className="relative h-[calc(100dvh-296px-var(--tokens)-env(safe-area-inset-bottom))] min-h-[360px] md:h-[calc(100dvh-268px-var(--tokens))] md:min-h-[460px]">
+          {pinsLoading ? (
             <MapSkeleton />
           ) : mapQuery.isError && !pins ? (
             <div className="flex h-full items-center justify-center bg-app-subtle">
@@ -301,7 +230,8 @@ export default function BrowseScreen() {
               <ListingsMap pins={pins ?? []} activeId={activePinId} onSelect={setActivePinId} className="h-full" />
               {(pins ?? []).length > 0 && (
                 <p className="pointer-events-none absolute left-1/2 top-4 z-[500] max-w-[calc(100%-120px)] -translate-x-1/2 truncate rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-app-ink shadow-[0_2px_8px_rgba(0,0,0,0.16)]">
-                  {pins!.length} {pins!.length === 1 ? 'home' : 'homes'}{where}
+                  {/* Homes whose area couldn't be placed are only in the list. */}
+                  {!refreshing && total != null && pins!.length < total ? `${pins!.length} of ${total} on the map` : `${pins!.length} on the map`}
                   <span className="font-normal text-app-muted"> · areas are approximate</span>
                 </p>
               )}
@@ -317,7 +247,7 @@ export default function BrowseScreen() {
                         isFiltered ? (
                           <button type="button" onClick={clearAll} className={appButton('dark', 'sm')}>Clear filters</button>
                         ) : (
-                          <button type="button" onClick={() => setView('list')} className={appButton('outline', 'sm')}>Show list</button>
+                          <button type="button" onClick={() => show({ view: 'list' })} className={appButton('outline', 'sm')}>Show list</button>
                         )
                       }
                     />
@@ -331,25 +261,14 @@ export default function BrowseScreen() {
         // ------------------------------------------------------------- Grid
         <section aria-labelledby="results-heading" className={cx(PAGE_MAX, CONTENT_GUTTER, 'pb-28 pt-5 md:pb-24')}>
           <div className={cx('flex flex-wrap items-center gap-x-2 gap-y-2.5', !tokens.length && 'sm:hidden')}>
-            {tokens.map((t) => (
-              <span key={t.key} className="inline-flex h-8 items-center gap-1 rounded-full border border-app-border pl-3 pr-1 text-[13px] text-app-ink">
-                {t.label}
-                <button type="button" onClick={t.remove} aria-label={`Remove ${t.label}`} className="inline-flex size-6 items-center justify-center rounded-full text-app-muted outline-none hover:bg-app-subtle hover:text-app-ink focus-visible:ring-2 focus-visible:ring-app-ink">
-                  <X size={13} strokeWidth={2.5} aria-hidden />
-                </button>
-              </span>
-            ))}
-            {tokens.length > 1 && (
-              <button type="button" onClick={clearAll} className="rounded px-1 text-[13px] font-semibold text-app-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-app-ink">
-                Clear all
-              </button>
-            )}
+            <Tokens tokens={tokens} onClear={clearAll} />
             <div className="ml-auto sm:hidden">
-              <SortSelect sort={sort} onChange={setSort} />
+              <SortSelect sort={sort} onChange={(next) => show({ sort: next })} />
             </div>
           </div>
 
           {listings.some((l) => isSampleListing(l.id)) && <SampleDataBanner className="mt-4" />}
+          {mixedRent && <p className="mt-4 text-sm text-app-muted">{RENT_NOTE}</p>}
 
           {loading ? (
             <LoadingRegion label="Loading homes" className="mt-6">
@@ -363,7 +282,7 @@ export default function BrowseScreen() {
             <ErrorState error={feed.error} onRetry={() => feed.refetch()} retrying={feed.isFetching} title="We couldn’t load homes" exit={null} className="mt-10" />
           ) : listings.length === 0 ? (
             isFiltered ? (
-              <FilteredEmpty localities={localities} onPick={pickLocality} onClear={clearAll} />
+              <FilteredEmpty title={`No ${lower(noun(2))}${where}${activeCount > (locality ? 1 : 0) + (propertyType ? 1 : 0) ? ' with these filters' : ' right now'}`} hasText={!!q} localities={localities} onPick={pickLocality} onClear={clearAll} />
             ) : (
               <InventoryEmpty isOwner={profile?.role === 'owner'} />
             )
@@ -382,6 +301,11 @@ export default function BrowseScreen() {
               {feed.hasNextPage && (
                 <div className="mt-14 flex flex-col items-center gap-4">
                   <p className="text-lg font-semibold text-app-ink">Continue exploring homes</p>
+                  {total != null && !refreshing && (
+                    <p role="status" className="-mt-3 text-sm text-app-muted">
+                      Showing {listings.length} of {total}
+                    </p>
+                  )}
                   <LoadingButton variant="dark" size="lg" onClick={() => feed.fetchNextPage()} loading={feed.isFetchingNextPage} loadingText="Loading more…" className="!h-12 !px-6">
                     {feed.isFetchNextPageError ? 'Try again' : 'Show more'}
                   </LoadingButton>
@@ -399,10 +323,7 @@ export default function BrowseScreen() {
         <button
           type="button"
           onClick={() => {
-            setActivePinId(null);
-            setView(view === 'map' ? 'list' : 'map');
-            setShowAll(true);
-            toTop();
+            show({ view: view === 'map' ? 'list' : 'map' });
           }}
           className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-1/2 z-[35] inline-flex h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-app-ink px-5 text-sm font-semibold text-white shadow-pop outline-none transition-transform hover:scale-[1.04] focus-visible:ring-2 focus-visible:ring-app-ink focus-visible:ring-offset-2 motion-reduce:transition-none md:bottom-8"
         >
@@ -420,9 +341,9 @@ export default function BrowseScreen() {
 
       <FiltersDialog
         open={filtersOpen}
-        value={{ propertyType, locality, extra }}
+        value={state}
         localities={localities}
-        onApply={applyFilters}
+        onApply={(next) => show({ ...next, all: true })}
         onClose={() => setFiltersOpen(false)}
       />
     </>
@@ -430,6 +351,30 @@ export default function BrowseScreen() {
 }
 
 // ---------------------------------------------------------------------------------------
+
+function availableLabel(v: string) {
+  return v === 'now' ? 'Available now' : `Free by ${new Date(`${v}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+function Tokens({ tokens, onClear }: { tokens: { key: string; label: string; remove: () => void }[]; onClear: () => void }) {
+  return (
+    <>
+      {tokens.map((t) => (
+        <span key={t.key} className="inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-app-border pl-3 pr-1 text-[13px] text-app-ink">
+          <span className="truncate">{t.label}</span>
+          <button type="button" onClick={t.remove} aria-label={`Remove ${t.label}`} className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-app-muted outline-none hover:bg-app-subtle hover:text-app-ink focus-visible:ring-2 focus-visible:ring-app-ink">
+            <X size={13} strokeWidth={2.5} aria-hidden />
+          </button>
+        </span>
+      ))}
+      {tokens.length > 1 && (
+        <button type="button" onClick={onClear} className="rounded px-1 text-[13px] font-semibold text-app-ink underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-app-ink">
+          Clear all
+        </button>
+      )}
+    </>
+  );
+}
 
 function SortSelect({ sort, onChange }: { sort: Sort; onChange: (s: Sort) => void }) {
   const current = SORTS.find((s) => s.value === sort)!;
@@ -488,9 +433,9 @@ function StateMessage({
   );
 }
 
-function FilteredEmpty({ localities, onPick, onClear }: { localities?: PopularLocality[]; onPick: (l: string) => void; onClear: () => void }) {
+function FilteredEmpty({ title, hasText, localities, onPick, onClear }: { title: string; hasText: boolean; localities?: PopularLocality[]; onPick: (l: string) => void; onClear: () => void }) {
   return (
-    <StateMessage icon={SearchX} title="No exact matches" body="Try changing or removing some of your filters, a wider budget or a nearby area. New homes are added as owners join.">
+    <StateMessage icon={SearchX} title={title} body={hasText ? 'Check the spelling, use fewer words, or start from a locality below.' : 'Remove a filter above, or try a wider budget or a nearby area. New homes are added as owners join.'}>
       <button type="button" onClick={onClear} className={cx(appButton('outline', 'lg'), 'mt-6 !h-12 rounded-xl border-app-ink !px-6 hover:bg-app-subtle')}>
         Remove all filters
       </button>

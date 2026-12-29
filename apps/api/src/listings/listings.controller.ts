@@ -53,8 +53,10 @@ export class ListingsController {
   // Popular areas for the browse page — registered before `:id`.
   @Get('localities')
   @UseGuards(OptionalJwtAuthGuard)
-  popularLocalities(@Query('city') city?: string) {
-    return this.listings.popularLocalities(city || 'Guwahati');
+  popularLocalities(@Query('city') city?: string, @Query('limit') limit?: string) {
+    // 8 by default; ?limit= up to 100, for suggestions that must know every area.
+    const n = Math.trunc(Number(limit));
+    return this.listings.popularLocalities(city || 'Guwahati', n >= 1 ? Math.min(n, 100) : undefined);
   }
 
   // Create-listing location step: resolves a locality exactly as saving would (same

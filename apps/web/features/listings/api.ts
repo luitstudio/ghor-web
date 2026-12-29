@@ -73,6 +73,12 @@ export type BrowseFilters = {
   rentMax?: number;
   amenities?: string;
   institutionIds?: string;
+  /** YYYY-MM-DD: free on or before this date. */
+  availableBy?: string;
+  pgSharing?: string;
+  pgFood?: boolean;
+  pgBathroom?: BathroomType;
+  pgBeds?: boolean;
   sort?: 'newest' | 'price_asc' | 'price_desc';
 };
 
@@ -85,10 +91,17 @@ function toQueryString(params: Record<string, unknown>): string {
   return qs ? `?${qs}` : '';
 }
 
-export async function browseListings(filters: BrowseFilters & { cursor?: string }) {
-  return apiRequest<{ items: Listing[]; nextCursor: string | null }>(
-    `/listings${toQueryString(filters)}`,
-  );
+/** `total` counts every match, not just this page. First page only. */
+export type BrowsePage = { items: Listing[]; nextCursor: string | null; total?: number };
+
+export async function browseListings(filters: BrowseFilters & { cursor?: string }, signal?: AbortSignal) {
+  return apiRequest<BrowsePage>(`/listings${toQueryString(filters)}`, { signal });
+}
+
+/** How many homes match, without fetching them. */
+export async function countListings(filters: BrowseFilters, signal?: AbortSignal) {
+  const page = await apiRequest<BrowsePage>(`/listings${toQueryString({ ...filters, limit: 1 })}`, { signal });
+  return page.total ?? null;
 }
 
 // Slim pin shape from GET /listings/map. Coordinates are server-geocoded from the
@@ -96,6 +109,7 @@ export async function browseListings(filters: BrowseFilters & { cursor?: string 
 // same locality don't stack) — never an exact address.
 export type MapPin = {
   id: string;
+  ownerId: string;
   title: string;
   rent: number;
   propertyType: PropertyType;
@@ -107,18 +121,19 @@ export type MapPin = {
   imageUrl: string | null;
 };
 
-export async function getMapPins(filters: BrowseFilters) {
+export async function getMapPins(filters: BrowseFilters, signal?: AbortSignal) {
   // sort is irrelevant to a map; dropping it keeps one cache entry per filter set.
   const { sort: _sort, ...rest } = filters;
   void _sort;
-  return apiRequest<MapPin[]>(`/listings/map${toQueryString(rest)}`);
+  return apiRequest<MapPin[]>(`/listings/map${toQueryString(rest)}`, { signal });
 }
 
 export type PopularLocality = { locality: string; count: number; minRent: number };
 
-// Real counts of live listings per area — [] when there are none (never invented).
+// Real counts of live listings per area — [] when there are none (never invented). Asks
+// for every area, so an area that isn't here really has no homes right now.
 export async function getPopularLocalities() {
-  return apiRequest<PopularLocality[]>('/listings/localities');
+  return apiRequest<PopularLocality[]>('/listings/localities?limit=100');
 }
 
 export async function getMyListings() {

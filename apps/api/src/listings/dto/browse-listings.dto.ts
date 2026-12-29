@@ -1,20 +1,20 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export class BrowseListingsDto {
   @IsOptional()
   @IsString()
   city?: string;
 
-  // Free-text search over title / locality / description (case-insensitive). Added for
-  // the 2026-09-26 redesign — the old client-side filter only searched loaded pages.
+  // Free-text search over title / locality / description / nearby institutions. Property
+  // types, locality spellings and amenities in the text are understood (search-terms.ts).
   @IsOptional()
   @IsString()
   @MaxLength(80)
   q?: string;
 
-  // Exact-area filter behind the "Popular areas" chips (case-insensitive contains, so
-  // "jalukbari" also matches "Jalukbari Road").
+  // Area filter behind the "Popular areas" chips (case-insensitive contains, so
+  // "jalukbari" also matches "Jalukbari Road"; known spellings are equivalent).
   @IsOptional()
   @IsString()
   @MaxLength(100)
@@ -46,6 +46,31 @@ export class BrowseListingsDto {
   @IsOptional()
   @IsString()
   institutionIds?: string;
+
+  // Free on or before this date (YYYY-MM-DD). Homes with no date given don't match.
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString()
+  availableBy?: string;
+
+  // PG details. Any of these limits the results to PGs that state it.
+  // Comma-separated, OR semantics — e.g. ?pgSharing=single,double
+  @IsOptional()
+  @Matches(/^(single|double|triple)(,(single|double|triple))*$/)
+  pgSharing?: string;
+
+  @IsOptional()
+  @IsIn(['true'])
+  pgFood?: 'true';
+
+  @IsOptional()
+  @IsIn(['attached', 'shared'])
+  pgBathroom?: 'attached' | 'shared';
+
+  // At least one bed free.
+  @IsOptional()
+  @IsIn(['true'])
+  pgBeds?: 'true';
 
   @IsOptional()
   @IsIn(['newest', 'price_asc', 'price_desc'])

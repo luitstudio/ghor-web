@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Clock, MapPin, Search, TrendingUp, X } from 'lucide-react';
+import { Clock, GraduationCap, House, MapPin, Search, TrendingUp, X } from 'lucide-react';
 import { FlatIllustration, HomesIllustration, PgIllustration, RoomIllustration } from './illustrations';
 import type { PopularLocality, PropertyType } from '../api';
 import {
@@ -11,12 +11,15 @@ import {
   readRecent,
   rememberSearch,
   rentLabel,
+  resolveSearch,
   typeLabel,
   whereHeading,
-  whereOptions,
+  whereSuggestions,
   type SearchValue,
   type WhereOption,
+  type WhereSuggestions,
 } from '../searchOptions';
+import { useInstitutions } from '@/features/institutions/hooks';
 import { HeaderActions, HeaderLogo, OPEN_SEARCH_EVENT, PAGE_MAX } from '@/components/AppShell';
 import { useFocusTrap, useOverlayBehaviour } from '@/components/ui/overlay';
 import { cx } from '@/components/app/ui';
@@ -99,6 +102,8 @@ export function MarketplaceHeader({
   const whereInput = useRef<HTMLInputElement>(null);
 
   const expanded = !scrolled || forced;
+  // Suggested alongside localities; asked for once, the first time search opens.
+  const { data: institutions } = useInstitutions('', active === 'where' || mobileOpen);
 
   // Keep the draft in step with the applied search while nothing is being edited.
   useEffect(() => {
@@ -162,9 +167,18 @@ export function MarketplaceHeader({
     return () => window.removeEventListener('scroll', onScroll);
   }, [forced, close]);
 
-  function submit(next: SearchValue = draft) {
+  function run(next: SearchValue) {
     rememberSearch(next.where);
-    onSearch(next);
+    onSearch(resolveSearch(next, popular));
+  }
+
+  function submit(next: SearchValue = draft) {
+    if (next.rentMin != null && next.rentMax != null && next.rentMin > next.rentMax) {
+      // The rent popover says what's wrong.
+      open('rent');
+      return;
+    }
+    run(next);
     setActive(null);
     setForced(false);
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -219,6 +233,7 @@ export function MarketplaceHeader({
               active={active}
               setActive={(s) => (s ? open(s) : setActive(null))}
               popular={popular}
+              institutions={institutions}
               onSubmit={submit}
               whereInput={whereInput}
             />
@@ -241,10 +256,10 @@ export function MarketplaceHeader({
         open={mobileOpen}
         value={value}
         popular={popular}
+        institutions={institutions}
         onClose={() => setMobileOpen(false)}
         onSearch={(next) => {
-          rememberSearch(next.where);
-          onSearch(next);
+          run(next);
           setMobileOpen(false);
         }}
       />
@@ -372,6 +387,7 @@ function ExpandedPill({
   active,
   setActive,
   popular,
+  institutions,
   onSubmit,
   whereInput,
 }: {
@@ -380,6 +396,7 @@ function ExpandedPill({
   active: Segment | null;
   setActive: (s: Segment | null) => void;
   popular: PopularLocality[] | undefined;
+  institutions: { name: string }[] | undefined;
   onSubmit: (next?: SearchValue) => void;
   whereInput: React.RefObject<HTMLInputElement | null>;
 }) {
@@ -389,18 +406,24 @@ function ExpandedPill({
   const listId = useId();
   const typeId = useId();
   const rentId = useId();
-  const options = useMemo(() => whereOptions(draft.where, recent, popular), [draft.where, recent, popular]);
+  const suggestions = useMemo(() => whereSuggestions(draft.where, recent, popular, institutions), [draft.where, recent, popular, institutions]);
+  const { options } = suggestions;
 
   useEffect(() => {
     if (active === 'where') setRecent(readRecent());
     setCursor(-1);
   }, [active]);
+  // Arrow keys can move past the visible part of the list.
+  useEffect(() => {
+    if (cursor >= 0) document.getElementById(`${listId}-${cursor}`)?.scrollIntoView({ block: 'nearest' });
+  }, [cursor, listId]);
 
   function pick(o: WhereOption) {
     setDraft((d) => applyWhere(d, o));
     setCursor(-1);
-    if (o.kind === 'text' || o.kind === 'recent') onSubmit(applyWhere(draft, o));
-    else setActive('type');
+    // A whole search runs at once; a place moves on to the next question still unanswered.
+    if (o.kind === 'text' || o.kind === 'recent' || o.kind === 'institution') onSubmit(applyWhere(draft, o));
+    else setActive('propertyType' in o && o.propertyType ? 'rent' : 'type');
   }
 
   // Divider between two segments disappears next to a highlighted one (as on the reference).
@@ -443,6 +466,7 @@ function ExpandedPill({
               value={draft.where}
               autoComplete="off"
               spellCheck={false}
+              maxLength={80}
               onFocus={() => active !== 'where' && setActive('where')}
               onChange={(e) => {
                 const where = e.target.value;
@@ -542,6 +566,7 @@ function ExpandedPill({
       {active === 'where' && options.length > 0 && (
         <Popover className="left-0 w-[min(440px,100%)]">
           <ul id={listId} role="listbox" aria-label="Locations" className="max-h-[min(60vh,480px)] overflow-y-auto py-3">
+            <SuggestionNotice suggestions={suggestions} typed={draft.where} className="px-8" />
             {options.map((o, i) => {
               const heading = whereHeading(o);
               const showHeading = heading && (i === 0 || whereHeading(options[i - 1]!) !== heading);
@@ -586,6 +611,7 @@ function ExpandedPill({
               max={draft.rentMax}
               onChange={(rentMin, rentMax) => setDraft((d) => ({ ...d, rentMin, rentMax }))}
               onEnter={() => onSubmit()}
+              propertyType={draft.propertyType}
             />
           </div>
         </Popover>
@@ -611,8 +637,28 @@ function Popover({ className, children }: { className?: string; children: ReactN
   );
 }
 
+const WHERE_ICON = { recent: Clock, popular: TrendingUp, text: Search, locality: MapPin, institution: GraduationCap, type: House } as const;
+const WHERE_HINT = {
+  text: 'In titles, localities and descriptions',
+  recent: 'Recent search',
+  institution: 'Homes nearby, or that mention it',
+  type: 'All areas',
+} as const;
+
+/** Says when nothing matches, and tells screen readers how many suggestions there are. */
+function SuggestionNotice({ suggestions: { options, notice }, typed, className }: { suggestions: WhereSuggestions; typed: string; className?: string }) {
+  return (
+    <li role="presentation" className={cx(notice && 'pb-2 pt-1', className)}>
+      {notice && <p className="text-sm text-app-muted">{notice}. Search for it anyway, or pick an area.</p>}
+      <span role="status" className="sr-only">
+        {typed.trim() ? notice ?? `${options.length} ${options.length === 1 ? 'suggestion' : 'suggestions'}` : ''}
+      </span>
+    </li>
+  );
+}
+
 function WhereRow({ id, option, selected, onHover, onPick, size = 'md' }: { id?: string; option: WhereOption; selected: boolean; onHover?: () => void; onPick: () => void; size?: 'md' | 'sm' }) {
-  const Icon = option.kind === 'recent' ? Clock : option.kind === 'popular' ? TrendingUp : option.kind === 'text' ? Search : MapPin;
+  const Icon = WHERE_ICON[option.kind];
   return (
     <button
       id={id}
@@ -632,7 +678,7 @@ function WhereRow({ id, option, selected, onHover, onPick, size = 'md' }: { id?:
           {option.kind === 'text' ? <>Search “<strong className="font-semibold">{option.label}</strong>”</> : option.label}
         </span>
         <span className="block truncate text-[13px] text-app-muted">
-          {option.kind === 'popular' ? option.meta : option.kind === 'text' ? 'In titles, localities and descriptions' : option.kind === 'recent' ? 'Recent search' : 'Guwahati'}
+          {'meta' in option ? option.meta : WHERE_HINT[option.kind]}
         </span>
       </span>
     </button>
@@ -666,6 +712,9 @@ function TypeRow({ option, checked, onPick }: { option: (typeof TYPE_OPTIONS)[nu
   );
 }
 
+/** Shown wherever PG rents sit beside room and flat rents. */
+export const RENT_NOTE = 'PG rent is per person. Room and flat rent is for the whole room or flat.';
+
 function toInt(v: string): number | undefined {
   const n = parseInt(v.replace(/[^\d]/g, ''), 10);
   return Number.isFinite(n) && n > 0 ? n : undefined;
@@ -676,12 +725,15 @@ export function RentPicker({
   max,
   onChange,
   onEnter,
+  propertyType,
   large = false,
 }: {
   min?: number;
   max?: number;
   onChange: (min: number | undefined, max: number | undefined) => void;
   onEnter?: () => void;
+  /** Decides what "rent" means: a PG's is per person. */
+  propertyType?: PropertyType;
   /** Section-sized heading (the Filters dialog). */
   large?: boolean;
 }) {
@@ -697,6 +749,9 @@ export function RentPicker({
         <h3 className="text-[22px] font-semibold tracking-[-0.01em] text-app-ink">Monthly rent</h3>
       ) : (
         <p className="text-[15px] font-semibold text-app-ink">Monthly rent</p>
+      )}
+      {propertyType !== 'room' && propertyType !== 'flat' && (
+        <p className="mt-1 text-sm text-app-muted">{propertyType === 'pg' ? 'PG rent is per person.' : RENT_NOTE}</p>
       )}
       <div className={cx('flex flex-wrap gap-2', large ? 'mt-5' : 'mt-3')}>
         <button type="button" aria-pressed={min == null && max == null} onClick={() => onChange(undefined, undefined)} className={chip(min == null && max == null)}>
@@ -770,12 +825,14 @@ function MobileSearchSheet({
   open,
   value,
   popular,
+  institutions,
   onClose,
   onSearch,
 }: {
   open: boolean;
   value: SearchValue;
   popular: PopularLocality[] | undefined;
+  institutions: { name: string }[] | undefined;
   onClose: () => void;
   onSearch: (next: SearchValue) => void;
 }) {
@@ -791,7 +848,8 @@ function MobileSearchSheet({
     setStep('where');
     setRecent(readRecent());
   }, [open, value]);
-  const options = useMemo(() => whereOptions(draft.where, recent, popular), [draft.where, recent, popular]);
+  const suggestions = useMemo(() => whereSuggestions(draft.where, recent, popular, institutions), [draft.where, recent, popular, institutions]);
+  const { options } = suggestions;
   if (!open) return null;
 
   const card = 'rounded-[24px] bg-white shadow-[0_4px_16px_rgba(0,0,0,0.08)] ring-1 ring-black/[0.04]';
@@ -834,6 +892,10 @@ function MobileSearchSheet({
                 placeholder="Locality, landmark or college"
                 aria-label="Where"
                 autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="next"
+                maxLength={80}
                 className="w-full min-w-0 bg-transparent text-base font-medium text-app-ink outline-none placeholder:font-normal placeholder:text-app-muted"
               />
               {draft.where && (
@@ -844,6 +906,7 @@ function MobileSearchSheet({
             </label>
             {options.length > 0 && (
               <ul className="mt-3" aria-label="Suggestions">
+                <SuggestionNotice suggestions={suggestions} typed={draft.where} className="px-1" />
                 {options.map((o, i) => {
                   const heading = whereHeading(o);
                   const showHeading = heading && (i === 0 || whereHeading(options[i - 1]!) !== heading);
@@ -856,7 +919,7 @@ function MobileSearchSheet({
                         selected={false}
                         onPick={() => {
                           setDraft((d) => applyWhere(d, o));
-                          setStep('type');
+                          setStep('propertyType' in o && o.propertyType ? 'rent' : 'type');
                         }}
                       />
                     </li>
@@ -892,7 +955,7 @@ function MobileSearchSheet({
 
         {step === 'rent' ? (
           <section className={cx(card, 'p-5')}>
-            <RentPicker min={draft.rentMin} max={draft.rentMax} onChange={(rentMin, rentMax) => setDraft((d) => ({ ...d, rentMin, rentMax }))} />
+            <RentPicker min={draft.rentMin} max={draft.rentMax} onChange={(rentMin, rentMax) => setDraft((d) => ({ ...d, rentMin, rentMax }))} propertyType={draft.propertyType} />
           </section>
         ) : (
           row('rent', 'Monthly rent', rentLabel(draft.rentMin, draft.rentMax))

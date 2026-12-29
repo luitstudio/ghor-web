@@ -11,6 +11,7 @@ export const listingsKeys = {
   similar: (id: string) => ['listings', 'similar', id] as const,
   insights: (id: string) => ['listings', 'insights', id] as const,
   map: (filters: BrowseFilters) => ['listings', 'map', filters] as const,
+  count: (filters: BrowseFilters) => ['listings', 'browse', 'count', filters] as const,
   localities: ['listings', 'localities'] as const,
 };
 
@@ -18,7 +19,8 @@ export function useBrowseListings(filters: BrowseFilters, enabled = true) {
   return useInfiniteQuery({
     queryKey: listingsKeys.browse(filters),
     enabled,
-    queryFn: ({ pageParam }) => api.browseListings({ ...filters, cursor: pageParam }),
+    // `signal` cancels a search that a newer one has replaced.
+    queryFn: ({ pageParam, signal }) => api.browseListings({ ...filters, cursor: pageParam }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     // Changing a filter keeps the current results on screen (dimmed, aria-busy) until the
@@ -47,10 +49,20 @@ export function usePopularLocalities() {
   });
 }
 
+/** The live "Show 12 homes" count. */
+export function useListingCount(filters: BrowseFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: listingsKeys.count(filters),
+    queryFn: ({ signal }) => api.countListings(filters, signal),
+    enabled,
+    retry: false,
+  });
+}
+
 export function useMapPins(filters: BrowseFilters, enabled: boolean) {
   return useQuery({
     queryKey: listingsKeys.map(filters),
-    queryFn: () => api.getMapPins(filters),
+    queryFn: ({ signal }) => api.getMapPins(filters, signal),
     enabled,
     placeholderData: keepPreviousData,
   });

@@ -236,7 +236,7 @@ export default function ListingDetailPage() {
               <button onClick={handleShare} className={ghost}>
                 {shared ? <Check size={16} aria-hidden /> : <Share2 size={16} aria-hidden />} {shared ? 'Link copied' : 'Share'}
               </button>
-              {!isOwner && <SaveButton look="text" listingId={listing.id} title={listing.title} className={ghost} />}
+              {!isOwner && <SaveButton look="text" listingId={listing.id} ownerId={listing.ownerId} title={listing.title} className={ghost} />}
               {!isOwner && (
                 <button onClick={openReport} className={ghost}>
                   <Flag size={15} aria-hidden /> Report
@@ -253,7 +253,7 @@ export default function ListingDetailPage() {
                   <IconButton icon={ArrowLeft} label="Back" tone="solid" onClick={() => router.back()} />
                   <div className="flex gap-2.5">
                     <IconButton icon={shared ? Check : Share2} label={shared ? 'Link copied' : 'Share listing'} tone="solid" onClick={handleShare} />
-                    {!isOwner && <SaveButton look="solid" listingId={listing.id} title={listing.title} />}
+                    {!isOwner && <SaveButton look="solid" listingId={listing.id} ownerId={listing.ownerId} title={listing.title} />}
                   </div>
                 </>
               }

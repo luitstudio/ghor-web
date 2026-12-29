@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import BrowseScreen from '@/features/listings/components/BrowseScreen';
 
 // The homepage IS the marketplace (2026-12-22 product decision): ghor.co.in opens straight
@@ -11,5 +12,10 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  return <BrowseScreen />;
+  // BrowseScreen reads the query string while rendering, which needs a boundary.
+  return (
+    <Suspense>
+      <BrowseScreen />
+    </Suspense>
+  );
 }
