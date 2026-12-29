@@ -31,11 +31,28 @@ Requires Node.js (LTS), npm and Docker.
 
 Anyone can browse the marketplace. Contacting an owner, listing a property and account pages require phone OTP sign-in. For local sign-in without SMS, the API supports a development-only fixed OTP for allow-listed numbers, configured through environment variables outside the repository. It refuses to start in production or staging, and never applies to admin sign-in.
 
+## Features
+
+- Browse rooms, flats and PGs by locality, type, budget and other filters, as a list or a map. No account needed.
+- Phone sign-in over the page you're on, then short onboarding as a renter or an owner.
+- Save properties to an account.
+- List a property in seven steps, then manage it under My listings. Every listing is reviewed before it goes public.
+- Message owners in real time about a specific property.
+- Account settings: personal info, security, privacy and preferences.
+
 ## Status
 
-This is pre-launch work. Nothing is deployed and there is no CI. Before production:
-- Configure Cloudinary and production SMS credentials.
-- Run `prisma migrate deploy` against the production database, including the additive PG migration `20261223120000_pg_property_type`.
+This is pre-launch work. There is no production release and no CI. The repository is linked to a Vercel project that builds a read-only design preview with fictional sample data (`SAMPLE_PREVIEW`). Known limitations are in [`STATUS.md`](STATUS.md).
+
+## Releasing
+
+The order matters: the web app depends on API routes that older versions don't have.
+
+1. Configure Cloudinary and production SMS credentials.
+2. Back up the production database.
+3. In `apps/api`, run `npx prisma migrate deploy`. The latest migrations, `20261223120000_pg_property_type` and `20261229120000_saved_listings`, only add to the schema.
+4. Deploy `apps/api` and check `GET /health`.
+5. Deploy `apps/web`.
 
 ## Licences
 

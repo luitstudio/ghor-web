@@ -55,11 +55,19 @@ The marketplace is a premium consumer rental product, with Airbnb as the quality
 - **Cards** (`PropertyCard.tsx`):
   - A borderless near-square photo carousel. The only badge is "Sample", on dev data.
   - Four lines: "Flat in Beltola", the owner's title, availability · Furnished, and "₹15,500 / month".
-  - No fake ratings, verification badges or favourites.
+  - No fake ratings or verification badges. The heart saves to the member's account (2026-12-29).
 - **Detail page:**
   - Title row; a 1 + 4 gallery whose "Show all photos" opens a full gallery, then a full-screen viewer.
   - A sticky contact card on desktop and a sticky contact bar on phones.
   - Highlights only state what the data backs.
+
+- **Features added 2026-12-29** (details in [STATUS.md](STATUS.md)):
+  - Sign-in: `features/auth/components/AuthModal.tsx`, opened over the current page. Never send a guest to `/sign-in` from a page action.
+  - Account: `features/account/`, one route per section under `/profile`.
+  - Saved: `features/saved/`; use `SaveButton`, which hides itself on the owner's own homes.
+  - Search: `features/listings/browseState.ts` is the only code that reads or writes the marketplace query string. `searchTerms.ts` must match `apps/api/src/listings/search-terms.ts`.
+  - Listings: `features/listings/create/` (form steps and device draft) and `ownerStatus.ts` (owner-facing status names).
+  - Messages: `features/chat/useOutbox.ts` gives each message its id once; every retry must reuse it.
 
 ### Earlier notes
 
@@ -97,7 +105,8 @@ app/
   (product)/                    # route group — shared TopNav layout, doesn't affect URLs
     layout.tsx                   # renders <TopNav /> + children
     browse/, listing/[id]/, listing/[id]/edit/, listing/new/, my-listings/   # edit/ built 2026-08-19, rest 2026-08-18
-    chats/, chat/[conversationId]/                        # built 2026-08-18
+    (messages)/{chats/, chat/[conversationId]/}            # one shared layout: list + live connection (2026-12-29)
+    saved/                                                 # built 2026-12-29
     notifications/, profile/                               # built 2026-08-19 (profile/ was a dead link before)
   admin/                         # NOT inside (product) — its own layout, no TopNav, built 2026-08-18
     layout.tsx                    # role gate (profile.role === 'admin') + admin header/sidenav

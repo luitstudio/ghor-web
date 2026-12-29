@@ -1,5 +1,30 @@
 # GHOR — Monorepo Build Status
 
+> **2026-12-29: consumer features complete for this phase.** Details are in [apps/web/STATUS.md](apps/web/STATUS.md) and [apps/api/STATUS.md](apps/api/STATUS.md).
+>
+> **Built (`apps/web`, plus the supporting `apps/api` changes):**
+> - Contextual sign-in modal and shorter onboarding.
+> - Account settings under `/profile`. The account type is fixed after onboarding; a renter becomes an owner only by confirming it (`POST /auth/become-owner`).
+> - Saved properties (`/saved`, up to 200 per person).
+> - Search with locality spellings and typed property types, more filters, true totals and shareable URLs.
+> - A seven-step listing form with a device-side draft, and My listings with a filter and actions per status.
+> - Messages: search, unread and notification sync, safe retry, reconnection, and private handling of homes that are no longer public.
+>
+> **Release order (nothing is released yet):**
+> 1. Back up the production database.
+> 2. In `apps/api`: `npx prisma migrate deploy`. Not yet applied outside local databases: `20261223120000_pg_property_type` and `20261229120000_saved_listings`. Both only add to the schema.
+> 3. Deploy `apps/api` and check `GET /health`.
+> 4. Deploy `apps/web`. An older API has no saved-properties, become-owner or mark-as-read routes and rejects the web's message ids.
+>
+> **Known limitations:**
+> - Real Cloudinary uploads and production SMS are not verified; both need credentials.
+> - Not tested on Safari, Firefox or a physical phone. The API e2e suite was not run against these changes.
+> - `apps/mobile` is unchanged: no PG, saved properties or account activation.
+> - Message search covers the latest message of each conversation, not older ones. Unsent messages and drafts are kept per browser tab.
+> - The privacy policy needs correcting before launch (known issue 6 below).
+> - The Vercel sample preview (`SAMPLE_PREVIEW`) has no accounts and doesn't apply the newer filters.
+> - API lint reports many existing formatting and test-typing errors. Typecheck and build pass.
+
 > **2026-12-23: end of day. Published to https://github.com/luitstudio/ghor-web (public) as a clean snapshot.**
 >
 > **Shipped (`apps/web`, plus the supporting `apps/api` changes):**
@@ -88,6 +113,7 @@
 3. **No hosting chosen for `apps/api`.** Recommended default is Railway, not yet set up, not yet a confirmed decision. Doesn't block local dev/testing, but blocks anything beyond that.
 4. **`ghor-prod` hasn't been touched at all.** Everything so far (migrations, testing) is against `ghor-dev` only, per root `CLAUDE.md` §14.8's environment-separation rule. `ghor-prod` needs the same migrations applied before it's usable, at some point before launch — not urgent now.
 5. **The `institutions` table is empty.** Code-complete (tagging, filtering, type-ahead all work), but there's nothing in it — founder-provided Guwahati list needed, not fabricatable.
+6. **Pre-launch: the Privacy Policy is out of date on account deletion** (recorded 2026-12-29). "Keeping and deleting your data" in `apps/web/app/(legal)/privacy/page.tsx` says deletion permanently removes the profile, listings, conversations, messages, reviews and reports. The API actually removes the name, phone, Google ID, push tokens and notifications, archives the listings, and keeps conversations, messages, reviews and reports under "Deleted user" (`AuthService.deleteAccount`). It also points to "Profile → Delete account"; on the web that is now Profile → Privacy. Founder decision, ideally with legal advice: correct the policy or change the behaviour. The policy also needs to mention saved properties, which are stored per account and erased on deletion. Must be settled before launch and before the Play Store data-deletion declaration.
 
 ## How to actually test the UI (when you're ready)
 

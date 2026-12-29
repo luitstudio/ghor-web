@@ -64,7 +64,7 @@ Split deliberately into "cheap, ship at launch" and "real new work, reopens a pr
 - **Response rate / response time** ("usually replies within 1 hour") on the owner — computed from `messages` timestamps (time between a received message and the owner's next reply). No new table required; consider a cached/denormalized field on `profiles` once real volume makes the live computation slow.
 - **"Active X days ago"** on the owner — derived from a new `last_active_at` timestamp on `profiles`, updated on session activity.
 - **"Mark as rented" reminder** — a one-time soft nudge if a listing hasn't been touched in N days. **Not** the fuller "still available?" auto-flagging system below, which stays deferred — this is just a notification, no automatic status change.
-- **Recently viewed / recently contacted list** — client-side only (local device cache), no backend table. **Not** the fuller favorites/saved-listings system below, which stays deferred — this is just "don't lose track of what I already looked at."
+- **Recently viewed / recently contacted list** — client-side only (local device cache), no backend table. **Not** saved properties, which are a separate, per-account feature (built 2026-12-29) — this is just "don't lose track of what I already looked at."
 - **"X people viewed this today"** on a listing — derived from the existing `events` table (`listing_view` rows already tracked for analytics, §14.13), no new tracking needed.
 - **Minimum photo count on listing creation** (3+ photos) — form-level validation in the create-listing flow, no schema change.
 
@@ -121,7 +121,7 @@ Also reopened: owners currently only ever enter a locality name, no coordinates 
 ### Explicitly CUT or deferred (do not build yet)
 - WhatsApp contact — intentionally dropped; replaced by in-app chat (see In scope). Note the tradeoff in §7.
 - Google / social login — email now, phone OTP later (see §5).
-- **Full favorites / saved-listings system** — fast-follow after launch. (The lightweight "recently viewed/contacted" list above is *not* this — it's a smaller, backend-free stand-in, not a replacement for the real feature.)
+- ~~Full favorites / saved-listings system~~ — **built 2026-12-29** as saved properties on `apps/web` and `apps/api` (§6 `saved_listings`). Folders, sharing and alerts stay deferred; `apps/mobile` doesn't have it yet.
 - Interactive maps & lat/long picker — owners think in locality names; a Maps link is enough.
 - Rich profiles, profile images — owner needs name + phone only. (ID-verification documents, above, are handled as a distinct, access-controlled admin flow — not a "rich profile" the seeker sees.)
 - Security deposit / available-from / pincode / full amenity list can be trimmed to keep the listing form under 3 minutes.
@@ -253,6 +253,8 @@ The MVP ships with **two auth methods only**: Google OAuth and phone number + OT
 ### Post-auth onboarding
 - First-time users (new OAuth or phone signup) land on a brief onboarding screen to set **Full Name** and **Role** (seeker / owner) — data saved to `profiles`. This replaces the traditional "sign up form."
 - Returning users go directly to the browse feed.
+- **The account type is fixed after onboarding (2026-12-29).** `PATCH /auth/onboarding` sets the role once. A renter becomes an owner only by confirming it, through `POST /auth/become-owner`. There is no switch back, and the role grants no admin access.
+- On the web, guests sign in with a modal over the page they're on, then continue what they started.
 
 ### Screens removed from scope
 - **Forgot Password** — no passwords in the system.
@@ -325,8 +327,9 @@ Keep it lean for the MVP, but indexed for scale (see §14.4 for index list).
 - `id` (uuid), `user_id` (FK profiles, nullable), `event_name` (text), `properties` (jsonb, nullable), `created_at`
 - Lightweight funnel tracking: `signup`, `listing_view`, `contact_tap`, `chat_started`, `listing_created`. Insert-only from the client.
 
-**`favorites`** (deferred — include when building the fast-follow)
-- `id` (uuid), `user_id` (FK profiles), `listing_id` (FK listings), `created_at`
+**`saved_listings`** (built 2026-12-29; replaces the planned `favorites`)
+- `user_id` (FK profiles), `listing_id` (FK listings), `created_at`; composite PK on (`user_id`, `listing_id`)
+- Private to the member, 200 at most. Only public listings can be saved; one that stops being public is returned without its details. Migration `20261229120000_saved_listings` is purely additive.
 
 **`reviews`** (new — see §2 "Reviews & ratings")
 - `id` (uuid), `listing_id` (FK listings), `reviewer_id` (FK profiles), `rating` (int, 1–5), `comment` (text, nullable), `hidden` (bool, default false — admin-set, not a `pending` gate), `created_at`
@@ -342,7 +345,7 @@ Keep it lean for the MVP, but indexed for scale (see §14.4 for index list).
 - `listing_images`: readable when the parent listing is approved or owned by the requester; create/delete by the owning user.
 - `institutions`: readable by all authenticated users (needed for the listing form's type-ahead and the browse filter bar); create/update/delete restricted to `admin` (no self-serve creation at MVP, §2).
 - `listing_institutions`: readable wherever the parent listing is readable; create/delete by the listing's owning user only (tagging your own listing), never referencing another owner's listing.
-- `conversations`: readable/writable only by its `seeker_id` and `owner_id`.
+- `conversations`: readable/writable only by its `seeker_id` and `owner_id`. When the listing isn't public, the seeker gets no title, rent, place or photos of it (2026-12-29).
 - `messages`: a user can read/send only in conversations where they are a participant; `sender_id` must equal the authenticated user (from the JWT, not client-supplied).
 - `profiles`: readable (owner name, `phone_verified`, `last_active_at`, `id_verification_status` shown — the last as a badge only, never the underlying `id_document_url`); each user updates only their own `full_name`/`phone`, and cannot set their own `role` to `admin`, touch `banned`, `phone_verified`, or `id_verification_status`/`id_document_url` (all admin-only or system-set, enforced in the service layer). `last_active_at` is touched automatically by the API on authenticated requests, never client-supplied.
 - `push_tokens`: each user manages only their own rows.
